@@ -578,7 +578,7 @@ EverDrive's PSRAM), so the game can write its own image while it runs.
 a new game started on E1M1 and played, the melt clean. **Silent**: Fusion's IWAD has no sound effects of its own (they
 are all in SOUNDS.WAD, in the Sega CD's format). **The music, MD+**: with ares_android's branch `mdp-megasd` (its MD+
 model answers D32XR's MegaSD ID and track count, `GET_SERIAL` / `GET_NUMTRKS`) the game finds MD+ and asks for the
-IDKFA disc's tracks as on the disc (the title 24, E1M1 2, the options' menu 6).
+IDKFA disc's tracks (in one run: 1 at the game select - the data track, nothing played -, 24 once at the title, 6 repeated, 2 repeated at E1M1).
 
 Found on the way (both fixed): the 32X's frame buffer drops a 0 byte the 68000 writes as a byte (the WAD list came out
 empty: `sd_fs.c` writes words); with no Sega CD the melt keeps its columns in the 68000's `aux_store`, where the WAD's
