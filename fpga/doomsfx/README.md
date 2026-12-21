@@ -37,3 +37,12 @@ freed, by 42 walls in 16 colours; its 208 KB of SDRAM holds the level and the te
 - That the cart's audio is heard with only a 32X between it and the Genesis (MD+'s music was: OutRun CD32X, no Sega CD).
 - That an SH2 read of 0x3FFFxx reaches the cart bus on the owner's console (OutRun's window 6 never did: run 8).
 - The cost on the SH2 of a command (a few uncached reads): a few microseconds each.
+
+## Kit 2 (21 Dec 2026): the core
+
+`model/` (the definition), `tools/make_sfxbank.py` (93 sounds, 998,505 samples, 90.6 s: 1,998,848 bytes),
+`rtl/doomsfx_core.sv` + `mapper/map_doomsfx.sv`, `sim/` (Verilator: 0 samples different, sim/README.md),
+`quartus/build_doomsfx.bat`, `test/rom2/` (SFXTEST2.32x: SFXBANK.BIN copied by the MCU from `/DOOM32XSD/` into the
+second PSRAM, then a round of demos: centre, left, right, near / far and muffled, a dry room and a hall, a rocket
+crossing the hall, six pitches, six at once). The command window moved to 0x3FFC00 (kit 1: 0x3FFF00); ALLOFF does not
+clear the reverb's line (it dies away by itself: clearing took 16,384 clocks, 14 samples).
