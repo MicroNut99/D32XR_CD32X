@@ -273,7 +273,8 @@ fi
 # PAIN=1: the IWAD with the Pain Elemental fits the game's 4 MB (CART=ED, the 8 / 16 MB carts) or ends below
 # the 4 MB cart's save area (CART4=1), with a 222 KB program (D32XR's code + the Pain Elemental's)
 if [ -n "${PAIN:-}" ]; then
-  LIMIT=$((0x400000 - 222 * 1024)); [ -n "${CART4:-}" ] && LIMIT=$((0x3F0000 - 222 * 1024))
+  PROGKB=222; [ -n "${CARTSD:-}" ] && PROGKB=226   # CARTSD: the SD card's code (src-md/sd_fs.c) - 225 KB measured with PLUTEX
+  LIMIT=$((0x400000 - PROGKB * 1024)); [ -n "${CART4:-}" ] && LIMIT=$((0x3F0000 - PROGKB * 1024))
   echo "==> the IWAD with the Pain Elemental's sprites, for the game's 4 MB (tools/make_pain.py, limit $LIMIT)"
   python3 "$HERE/tools/make_pain.py" iwad --iwad "$IWAD" --doom2 "$DATA/doom2.wad" --disc $(ls "$DISC"/*.WAD) \
           --limit $LIMIT --out "$HERE/build/cart4_iwad.wad" > "$HERE/build/cart4_log.txt" \
@@ -284,7 +285,7 @@ fi
 # PLUTEX=1 (above): the cart block in the game's IWAD, then PLUTONIA.WAD again with its pictures for the block
 # (the first PLUTONIA.WAD told which base textures and flats Plutonia uses itself: build/plutex_keep.txt)
 if [ -n "${PLUTEX:-}" ]; then
-  PLIMIT=$((0x400000 - 222 * 1024)); [ -n "${CART4:-}" ] && PLIMIT=$((0x3F0000 - 222 * 1024))
+  PLIMIT=$((0x400000 - ${PROGKB:-222} * 1024)); [ -n "${CART4:-}" ] && PLIMIT=$((0x3F0000 - ${PROGKB:-222} * 1024))
   echo "==> PLUTEX: the cart block in the IWAD (tools/make_cartblk.py, limit $PLIMIT)"
   python3 "$HERE/tools/make_cartblk.py" --iwad "$IWAD" --keep "$HERE/build/plutex_keep.txt" \
           --out "$HERE/build/plutex_iwad.wad" --limit $PLIMIT || { echo "*** the cart block failed"; exit 1; }
