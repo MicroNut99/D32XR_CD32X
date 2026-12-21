@@ -1,6 +1,8 @@
 #include <stdint.h>
 
-#ifdef USE_SCD_IN_RAM
+/* CARTSD (build.sh CARTSD=1): no Sega CD, so its PCM code stays in the cart - the work RAM it frees is the 68000's
+   stack's (src-md/sd_fs.c took some) */
+#if defined(USE_SCD_IN_RAM) && !defined(CARTSD)
 #define SCD_CODE_ATTR __attribute__((section(".data"), aligned(16)))
 #else
 #define SCD_CODE_ATTR

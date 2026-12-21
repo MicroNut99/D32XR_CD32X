@@ -48,7 +48,7 @@ fi
 # scd_pcm.c, vgm.c, main.c, crt0.s under CARTSD); src-md/Makefile adds sd_fs.o
 if [ -n "${CARTSD:-}" ]; then
   sed -i '1i #define CARTSD 1' "$B/src-md/sd_fs.c" "$B/src-md/scd.c" "$B/src-md/scd_fs.c" "$B/src-md/scd_pcm.c" \
-                               "$B/src-md/vgm.c" "$B/src-md/main.c" "$B/marssave.c"
+                               "$B/src-md/vgm.c" "$B/src-md/main.c" "$B/marssave.c" "$B/w_wad.c"
   sed -i '1i .equ CARTSD, 1' "$B/src-md/crt0.s"
 fi
 # CARTCD_EDX=1 (build.sh CARTCD=1 PLUTEX=1 EDX=1): that cartridge for the Mega EverDrive X3 / X5 / X7 instead -

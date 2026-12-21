@@ -23,14 +23,14 @@ def main():
     for n in names:
         up = n.upper()
         size = os.path.getsize(os.path.join(src, n))
-        if len(up) >= 27:
+        if len(up) >= 20:
             sys.exit('make_sd_dir: %s: the name is too long for the game (sd_fs.c SD_NAMELEN)' % n)
         shutil.copyfile(os.path.join(src, n), os.path.join(out, up))
         listing += up.encode('ascii') + b'\0' + struct.pack('>I', size) + b'\0'
         total += size
         print('    %-24s %10d' % (up, size))
-    if len(names) > 23:
-        sys.exit('make_sd_dir: %d files: sd_fs.c keeps 24 at most (DIR.BIN is one)' % len(names))
+    if len(names) > 11:
+        sys.exit('make_sd_dir: %d files: sd_fs.c keeps 12 at most (DIR.BIN is one)' % len(names))
     open(os.path.join(out, 'DIR.BIN'), 'wb').write(listing)
     print('    %d files, %.1f MB, DIR.BIN %d bytes' % (len(names), total / 1048576, len(listing)))
 

@@ -573,7 +573,17 @@ EverDrive's PSRAM), so the game can write its own image while it runs.
 
 ## CARTSD: DOOM from the EverDrive's SD card, no Sega CD (`CARTSD=1`, branch `sdcard`, 21 Dec 2026)
 
-**Not built or run yet** - written without the devkit or the data in reach; the first build and an ares run come next.
+**Built and run in ares (21 Dec 2026, `DOOM32XSD_V1`); not run on the console yet.** In ares (a folder as the SD card,
+`ARES_EDIO_SD`): the WAD menu from the card (DOOM, DOOM II, RESURRECTION, TNT MINI), DOOM's title, credits and demos,
+a new game started on E1M1 and played, the melt clean. **Silent**: Fusion's IWAD has no sound effects of its own (they
+are all in SOUNDS.WAD, in the Sega CD's format) and ares' MD+ model does not answer D32XR's MD+ probe (`GET_SERIAL`),
+so the music could not be checked there either.
+
+Found on the way (both fixed): the 32X's frame buffer drops a 0 byte the 68000 writes as a byte (the WAD list came out
+empty: `sd_fs.c` writes words); with no Sega CD the melt keeps its columns in the 68000's `aux_store`, where the WAD's
+directory was cached (`Map E1M1 not found!`: `w_wad.c` reads the directory again instead). Work RAM: `sd_fs.c` keeps only
+what runs with RV = 1 in RAM (`noinline`: an inlined copy ran from the cart), and the Sega CD's PCM code stays in the
+cart in this build - the 68000's stack keeps 2.8 KB (3.3 KB before).
 
 Version 5's cartridge (D32XR's own 32X build, `CARTCD=1`) with no Sega CD at all:
 

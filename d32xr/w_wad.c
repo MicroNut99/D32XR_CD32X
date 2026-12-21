@@ -263,6 +263,15 @@ void W_LoadPWAD (int wadnum_)
 
 	I_OpenCDFileByOffset(wad->cdlength, wad->cdoffset);
 
+#ifdef CARTSD
+	/* CARTSD (build.sh CARTSD=1): the disc WAD's directory is not taken from its cache but read from the SD card again -
+	   with no Sega CD the 68000 keeps the melt's screen columns in the same memory (src-md/crt0.s aux_store, cpy_md_vram
+	   when cd_ok is 0), which wrote over it ("Map E1M1 not found!" after the first melt, ares 21 Dec 2026).  Its
+	   number of lumps comes back as with the cache (W_CacheWADLumps changed it). */
+	if (wadnum == PWAD_CD && cd_pwad_cache_size != -1)
+		wad->numlumps = cd_pwad_cache_num_lumps;
+	else
+#endif
 	if (wadnum == PWAD_CD && cd_pwad_cache_size != -1) {
 		wad->numlumps = cd_pwad_cache_num_lumps;
 		wad->lumpinfo = I_GetCDFileCache(cd_pwad_cache_size);
@@ -287,7 +296,9 @@ void W_LoadPWAD (int wadnum_)
 	{
 		cd_pwad_cache_size = l;
 		cd_pwad_cache_num_lumps = wad->numlumps;
-		I_SetCDFileCache(l);
+#ifndef CARTSD
+		I_SetCDFileCache(l);	/* (CARTSD: not kept - the melt's memory, above) */
+#endif
 	}
 }
 

@@ -22,12 +22,12 @@
 #ifdef CARTSD
 #include <stdint.h>
 
-#define SD_ATTR __attribute__((section(".data"), aligned(2)))
+#define SD_ATTR __attribute__((section(".data"), aligned(2), noinline)) /* noinline: an inlined copy would run from the cart */
 
 #define SD_FOLDER    "/DOOM32XSD/"     /* a fixed folder (the firmware measured answers no ROM_PATH) */
 #define SD_DIRFILE   "DIR.BIN"
-#define SD_MAXFILES  24
-#define SD_NAMELEN   28
+#define SD_MAXFILES  12               /* DIR.BIN and the WADs (work RAM is nearly full) */
+#define SD_NAMELEN   20
 
 typedef volatile uint8_t  vu8;
 typedef volatile uint16_t vu16;
@@ -53,30 +53,26 @@ static int8_t sd_count = 0;
 static int8_t sd_open_now = -1;         /* the file the MCU has open */
 static int32_t sd_pos_now = 0;          /* the MCU's place in it */
 static char sd_path[SD_NAMELEN + 16];
-static uint8_t sd_buf[512];
 /* the strings used while RV = 1 are in work RAM: the cart's .rodata is not at 0x880000 then */
 static char sd_folder[] = SD_FOLDER;
 static char sd_dirfile[] = SD_DIRFILE;
 static char sd_root[] = "/";
 
-uint16_t sd_probe(void) SD_ATTR;
-int32_t sd_open(const char *name) SD_ATTR;
-int32_t sd_length(int id) SD_ATTR;
-int32_t sd_read(int id, int32_t pos, void *dst, int32_t len) SD_ATTR;
-int64_t sd_dir(char *buf) SD_ATTR;
-
+/* in work RAM: whatever runs with RV = 1 (the cart is not at 0x880000 then) */
 static void put16(uint16_t v) SD_ATTR;
 static void put32(uint32_t v) SD_ATTR;
 static void ed_str(const char *s) SD_ATTR;
 static int ed_rd(void *p, uint16_t n) SD_ATTR;
+static int ed_rd_fb(uint8_t *d, uint16_t n) SD_ATTR;
+static void fb_byte(uint8_t *d, uint8_t b) SD_ATTR;
 static void ed_cmd(uint8_t c) SD_ATTR;
 static void ed_flush(void) SD_ATTR;
 static int ed_status(void) SD_ATTR;
 static int ed_finfo(const char *p, int32_t *size) SD_ATTR;
-static int ed_fopen(const char *p) SD_ATTR;
-static int sd_make_path(const char *name) SD_ATTR;
-static int sd_select(int id, int32_t pos) SD_ATTR;
-static void sd_copy(uint8_t *d, const uint8_t *s, int n) SD_ATTR;
+static int ram_probe(int32_t *size) SD_ATTR;
+static int ram_finfo(int32_t *size) SD_ATTR;
+static int ram_select(int reopen, int32_t pos) SD_ATTR;
+static int ram_block(uint8_t *d, uint16_t n) SD_ATTR;
 
 static void put16(uint16_t v) { ED_DATA = (uint8_t)(v >> 8); ED_DATA = (uint8_t)v; }
 static void put32(uint32_t v) { put16((uint16_t)(v >> 16)); put16((uint16_t)v); }
@@ -99,6 +95,41 @@ static int ed_rd(void *p, uint16_t n)
         n -= k;
         while (k--)
             *d++ = ED_DATA;
+    }
+    return 0;
+}
+
+/* n bytes from the MCU into the 32X's frame buffer, as words: the frame buffer drops a 0 byte the 68000 writes as a
+   byte (scd.c scd_read_directory's word copy), so a byte on its own is put back into its word */
+static void fb_byte(uint8_t *d, uint8_t b)
+{
+    volatile uint16_t *w = (volatile uint16_t *)((uintptr_t)d & ~1);
+    uint16_t v = *w;
+    *w = ((uintptr_t)d & 1) ? (uint16_t)((v & 0xFF00) | b) : (uint16_t)((v & 0x00FF) | (b << 8));
+}
+
+static int ed_rd_fb(uint8_t *d, uint16_t n)
+{
+    while (n) {
+        uint32_t w = 0;
+        uint16_t k;
+        while (((k = ED_FSTAT) & 0x8000) || (k & 0x7FF) == 0)
+            if (++w > WAIT_LIMIT)
+                return -1;
+        k &= 0x7FF;
+        if (k > n)
+            k = n;
+        n -= k;
+        if ((uintptr_t)d & 1) {
+            fb_byte(d++, ED_DATA);
+            k--;
+        }
+        for (; k > 1; k -= 2, d += 2) {
+            uint8_t hi = ED_DATA;
+            *(volatile uint16_t *)d = (uint16_t)(hi << 8 | ED_DATA);
+        }
+        if (k)
+            fb_byte(d++, ED_DATA);
     }
     return 0;
 }
@@ -151,16 +182,90 @@ static int ed_finfo(const char *p, int32_t *size)
     return 0;
 }
 
-static int ed_fopen(const char *p)
+/* ---- with RV = 1, in work RAM: sd_path is the file (sd_make_path, before) ---- */
+
+/* the MCU there, the card mounted, sd_path's size: 0, else -1 */
+static int ram_probe(int32_t *size)
 {
-    uint8_t mode = 0x01;                /* FA_READ */
-    ed_cmd(0xC9);
-    ED_DATA = mode;
-    ed_str(p);
-    return ed_status();
+    uint16_t sr;
+    uint8_t args = 0;
+    int r = -1;
+    RV_ON(sr);
+    ed_flush();
+    if (ed_status() >= 0) {
+        ed_cmd(0xC5);                   /* DIR_LD "/": is the card mounted? (krikzz's ed_init) */
+        ED_DATA = args;
+        ed_str(sd_root);
+        if (ed_status() != 0) {
+            ed_cmd(0xC0);               /* DISK_INIT if not */
+            (void)ed_status();
+        }
+        r = ed_finfo(sd_path, size);
+        if (r)
+            ed_flush();
+    }
+    RV_OFF(sr);
+    return r ? -1 : 0;
 }
 
-/* SD_FOLDER + the name the game gives (a leading '/' and an ISO ";1" left out); 0 if too long */
+static int ram_finfo(int32_t *size)
+{
+    uint16_t sr;
+    int r;
+    RV_ON(sr);
+    r = ed_finfo(sd_path, size);
+    if (r)
+        ed_flush();
+    RV_OFF(sr);
+    return r;
+}
+
+/* reopen: close the MCU's file, open sd_path; then FPTR pos (pos < 0: none).  0 = done */
+static int ram_select(int reopen, int32_t pos)
+{
+    uint16_t sr;
+    int r = 0;
+    RV_ON(sr);
+    if (reopen) {
+        if (sd_open_now >= 0) {
+            ed_cmd(0xCE);               /* FCLOSE */
+            (void)ed_status();
+        }
+        ed_cmd(0xC9);                   /* FOPN, FA_READ */
+        ED_DATA = 0x01;
+        ed_str(sd_path);
+        r = ed_status();
+    }
+    if (!r && pos >= 0) {
+        ed_cmd(0xCF);                   /* FPTR */
+        put32((uint32_t)pos);
+        r = ed_status();
+    }
+    if (r)
+        ed_flush();
+    RV_OFF(sr);
+    return r;
+}
+
+/* one FRD of n (<= 512) bytes straight into the 32X's frame buffer: 0 = done */
+static int ram_block(uint8_t *d, uint16_t n)
+{
+    uint16_t sr;
+    uint8_t r;
+    int bad;
+    RV_ON(sr);
+    ed_cmd(0xCA);
+    put32(n);
+    bad = ed_rd(&r, 1) || r || ed_rd_fb(d, n);
+    if (bad)
+        ed_flush();
+    RV_OFF(sr);
+    return bad;
+}
+
+/* ---- from the cart (RV = 0) ---- */
+
+/* SD_FOLDER + the name the game gives (a leading '/' and an ISO ";1" left out) into sd_path; 0 if too long */
 static int sd_make_path(const char *name)
 {
     int i = 0, j;
@@ -178,78 +283,18 @@ static int sd_make_path(const char *name)
     return j > 0;
 }
 
-/* the MCU's file = file id, at pos (RV = 1 already) */
-static int sd_select(int id, int32_t pos)
-{
-    if (sd_open_now != id) {
-        if (sd_open_now >= 0) {
-            ed_cmd(0xCE);               /* FCLOSE */
-            (void)ed_status();
-        }
-        sd_open_now = -1;
-        if (!sd_make_path(sd_names[id]))
-            return -1;
-        if (ed_fopen(sd_path))
-            return -1;
-        sd_open_now = id;
-        sd_pos_now = 0;
-    }
-    if (sd_pos_now != pos) {
-        ed_cmd(0xCF);                   /* FPTR */
-        put32((uint32_t)pos);
-        if (ed_status())
-            return -1;
-        sd_pos_now = pos;
-    }
-    return 0;
-}
-
-/* into the 32X's frame buffer or the 68000's RAM: words where both sides allow it */
-static void sd_copy(uint8_t *d, const uint8_t *s, int n)
-{
-    if (!(((uintptr_t)d | (uintptr_t)s) & 1)) {
-        uint16_t *dw = (uint16_t *)d;
-        const uint16_t *sw = (const uint16_t *)s;
-        for (; n > 1; n -= 2)
-            *dw++ = *sw++;
-        d = (uint8_t *)dw;
-        s = (const uint8_t *)sw;
-    }
-    while (n-- > 0)
-        *d++ = *s++;
-}
-
 /* once: is there an MCU, and the folder's DIR.BIN?  sd_ok = 2 if so */
 uint16_t sd_probe(void)
 {
-    uint16_t sr;
     int32_t size = 0;
-    uint8_t args = 0;
-    int st;
 
     if (sd_probed)
         return sd_ok;
     sd_probed = 1;
-
+    sd_make_path(sd_dirfile);
     sd_park();
-    RV_ON(sr);
-    ed_flush();
-    st = ed_status();
-    if (st >= 0) {
-        ed_cmd(0xC5);                   /* DIR_LD "/": is the card mounted? (krikzz's ed_init) */
-        ED_DATA = args;
-        ed_str(sd_root);
-        if (ed_status() != 0) {
-            ed_cmd(0xC0);               /* DISK_INIT if not */
-            (void)ed_status();
-        }
-        sd_make_path(sd_dirfile);
-        if (ed_finfo(sd_path, &size) == 0 && size > 0)
-            sd_ok = 2;
-        else
-            ed_flush();
-    }
-    RV_OFF(sr);
+    if (ram_probe(&size) == 0 && size > 0)
+        sd_ok = 2;
     sd_unpark();
     return sd_ok;
 }
@@ -257,7 +302,6 @@ uint16_t sd_probe(void)
 /* the file's id (>= 0) or -1; nothing is read yet */
 int32_t sd_open(const char *name)
 {
-    uint16_t sr;
     int32_t size = 0;
     int i, j, r;
 
@@ -278,8 +322,7 @@ int32_t sd_open(const char *name)
     }
     if (sd_count >= SD_MAXFILES)
         return -1;
-    /* not SOUNDS.WAD: Fusion's effects are in the Sega CD's own format - without the file the game plays the
-       IWAD's through the 32X's PWM (marssound.c S_Init) */
+    /* not SOUNDS.WAD: Fusion's effects are in the Sega CD's own format */
     {
         static const char snd[] = "SOUNDS.WAD";
         for (j = 0; snd[j]; j++) {
@@ -300,11 +343,7 @@ int32_t sd_open(const char *name)
         return -1;
 
     sd_park();
-    RV_ON(sr);
-    r = ed_finfo(sd_path, &size);
-    if (r)
-        ed_flush();
-    RV_OFF(sr);
+    r = ram_finfo(&size);
     sd_unpark();
     if (r || size < 0)
         return -1;
@@ -325,12 +364,12 @@ int32_t sd_length(int id)
     return sd_sizes[id];
 }
 
-/* len bytes of file id from pos into dst; the bytes read, -1 on an error */
+/* len bytes of file id from pos into dst (the 32X's frame buffer); the bytes read, -1 on an error */
 int32_t sd_read(int id, int32_t pos, void *dst, int32_t len)
 {
-    uint16_t sr;
     uint8_t *d = dst;
     int32_t done = 0;
+    int reopen;
 
     if (id < 0 || id >= sd_count)
         return -1;
@@ -339,32 +378,25 @@ int32_t sd_read(int id, int32_t pos, void *dst, int32_t len)
     if (len <= 0)
         return 0;
 
-    sd_park();
-    RV_ON(sr);
-    if (sd_select(id, pos)) {
-        ed_flush();
-        sd_open_now = -1;
-        RV_OFF(sr);
-        sd_unpark();
+    reopen = sd_open_now != id;
+    if (reopen && !sd_make_path(sd_names[id]))
         return -1;
+    sd_park();
+    if (reopen || sd_pos_now != pos) {
+        if (ram_select(reopen, reopen && pos == 0 ? -1 : pos)) {
+            sd_open_now = -1;
+            sd_unpark();
+            return -1;
+        }
+        sd_open_now = id;
+        sd_pos_now = pos;
     }
-    RV_OFF(sr);
     while (done < len) {
         uint16_t n = len - done > 512 ? 512 : (uint16_t)(len - done);
-        uint8_t r;
-        int bad;
-        RV_ON(sr);
-        ed_cmd(0xCA);                   /* FRD: n bytes through the FIFO */
-        put32(n);
-        bad = ed_rd(&r, 1) || r || ed_rd(sd_buf, n);
-        if (bad) {
-            ed_flush();
+        if (ram_block(d, n)) {
             sd_open_now = -1;
-        }
-        RV_OFF(sr);
-        if (bad)
             break;
-        sd_copy(d, sd_buf, n);
+        }
         d += n;
         done += n;
         sd_pos_now += n;
