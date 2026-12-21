@@ -50,6 +50,8 @@ if [ -n "${CARTSD:-}" ]; then
   sed -i '1i #define CARTSD 1' "$B/src-md/sd_fs.c" "$B/src-md/scd.c" "$B/src-md/scd_fs.c" "$B/src-md/scd_pcm.c" \
                                "$B/src-md/vgm.c" "$B/src-md/main.c" "$B/marssave.c" "$B/w_wad.c"
   sed -i '1i .equ CARTSD, 1' "$B/src-md/crt0.s"
+  # CARTSD_DIAG=1: the Genesis backdrop colour at each step (sd_fs.c sd_probe, main.c) - for a console that stops
+  [ -n "${CARTSD_DIAG:-}" ] && sed -i '1i #define CARTSD_DIAG 1' "$B/src-md/sd_fs.c" "$B/src-md/main.c"
 fi
 # CARTCD_EDX=1 (build.sh CARTCD=1 PLUTEX=1 EDX=1): that cartridge for the Mega EverDrive X3 / X5 / X7 instead -
 # its save in the upper 256 KB of bank 31 (their battery SRAM), CTRL0's X bit (32X mode) in every write to it

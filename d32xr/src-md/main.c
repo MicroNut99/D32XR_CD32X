@@ -29,6 +29,9 @@ int mystrlen(const char* string)
 
 int main(void)
 {
+#ifdef CARTSD_DIAG
+    { extern void sd_diag(uint16_t c); sd_diag(0x0E00); }   /* blue: the 68000's main() */
+#endif
 #ifdef CARTSD
     /* CARTSD (build.sh CARTSD=1): no Sega CD, even if one is attached - the files come from the EverDrive's SD
        card (sd_fs.c), the music from MD+ (megasd.c), the effects from the 32X's PWM.  With MD+ on, the Sega CD's

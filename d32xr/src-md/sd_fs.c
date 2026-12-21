@@ -42,6 +42,19 @@ typedef volatile uint16_t vu16;
 
 #define WAIT_LIMIT  600000UL            /* ~3 s of FIFO polling */
 
+#ifdef CARTSD_DIAG
+/* CARTSD_DIAG=1 (build.sh): the Genesis backdrop colour at each step of the SD card's first use - a console that stops
+   shows where (sd_diag: 0x0BGR) */
+void sd_diag(uint16_t c)
+{
+    *(volatile uint32_t *)0xC00004 = 0xC0000000;    /* CRAM 0 */
+    *(volatile uint16_t *)0xC00000 = c;
+}
+#define DIAG(c) sd_diag(c)
+#else
+#define DIAG(c) (void)0
+#endif
+
 extern void sd_park(void);              /* crt0.s: both SH2s wait in SDRAM (sh2_wait) */
 extern void sd_unpark(void);            /* crt0.s: sh2_cont */
 
@@ -292,10 +305,14 @@ uint16_t sd_probe(void)
         return sd_ok;
     sd_probed = 1;
     sd_make_path(sd_dirfile);
+    DIAG(0x00EE);                       /* yellow: the probe starts */
     sd_park();
+    DIAG(0x0E0E);                       /* magenta: both SH2s parked */
     if (ram_probe(&size) == 0 && size > 0)
         sd_ok = 2;
+    DIAG(sd_ok ? 0x0EE0 : 0x000E);      /* cyan: DIR.BIN found / red: not found */
     sd_unpark();
+    DIAG(sd_ok ? 0x00E0 : 0x0006);      /* green: the SH2s running again (dark red: without the card) */
     return sd_ok;
 }
 
