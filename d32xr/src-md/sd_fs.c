@@ -169,7 +169,7 @@ static int ed_status(void)
     ed_cmd(0x10);
     if (ed_rd(s, 2))
         return -1;
-    if (s[0] != 0xA5)
+    if (s[0] != 0xA5 && s[0] != 0x5A)  /* (krikzz's everdrive.h: STATUS_KEY_OLD 0xA5, STATUS_KEY 0x5A) */
         return -1;
     return s[1];
 }
@@ -199,21 +199,32 @@ static int ed_finfo(const char *p, int32_t *size)
 
 /* ---- with RV = 1, in work RAM: sd_path is the file (sd_make_path, before) ---- */
 
-/* the MCU there, the card mounted, sd_path's size: 0, else -1 */
+/* the MCU there, the card mounted, sd_path's size: 0, else -1.  V1F: the first status after the game starts may not
+   answer (SDCard-DeepStorage's probe, its first console run: "the first status was not A5xx, the next one was"; V1E on
+   the console: SYSSTAT 55A0, FIFOSTAT C000, the status never answered) - up to four tries, each one's first byte kept */
 static int ram_probe(int32_t *size)
 {
     uint16_t sr;
-    uint8_t args = 0;
-    int r = -1, st;
+    uint8_t args = 0, b[4] = {0xEE, 0xEE, 0xEE, 0xEE};
+    int r = -1, k, ok = 0;
     RV_ON(sr);
     sd_diagw[0] = ED_SYS;               /* 0x55Ax: the registers answer (open bus otherwise) */
     sd_diagw[1] = ED_FSTAT;
-    sd_diagw[2] = ED_TIMER;
-    sd_diagw[3] = (uint16_t)(*(vu8 *)0xA15107 << 8);  /* RV as the 32X has it */
-    ed_flush();
-    st = ed_status();
-    sd_diagw[3] |= (uint8_t)st;         /* the status's result (0xFF: no answer) */
-    if (st >= 0) {
+    for (k = 0; k < 4 && !ok; k++) {
+        uint8_t s2[2];
+        ed_flush();
+        ed_cmd(0x10);
+        if (k == 0)
+            sd_diagw[1] = ED_FSTAT;     /* right after the first command's 4 bytes: what the FIFO holds */
+        if (ed_rd(s2, 2) == 0) {
+            b[k] = s2[0];
+            ok = s2[0] == 0xA5 || s2[0] == 0x5A;
+        }
+    }
+    sd_diagw[2] = (uint16_t)(b[0] << 8 | b[1]);
+    sd_diagw[3] = (uint16_t)(b[2] << 8 | b[3]);
+    if (ok) {
+        ed_flush();
         ed_cmd(0xC5);                   /* DIR_LD "/": is the card mounted? (krikzz's ed_init) */
         ED_DATA = args;
         ed_str(sd_root);
@@ -224,7 +235,7 @@ static int ram_probe(int32_t *size)
         r = ed_finfo(sd_path, size);
         if (r)
             ed_flush();
-        sd_diagw[2] = (uint16_t)(0xF000 | (r & 0xFFF));   /* FINFO's result */
+        sd_diagw[1] = (uint16_t)(0xF000 | (r & 0xFFF));   /* FINFO's result */
     }
     RV_OFF(sr);
     return r ? -1 : 0;
