@@ -12,3 +12,14 @@ before) + the answer word (0x03F7FC) + the buffer's first 4 bytes (0x03F800); la
 
 Build: `make ROOTDIR=<toolchain> PACK_NONCE=0x1234` (drop `--no-warn-rwx-segments` from `src-md/Makefile` for an
 older binutils, as the devkit's). Put `MDPROBE.32X` and `MDPROBE.cue` (any MD+ cue) in one folder of the card.
+
+## V1 on the console (21 Dec 2026, with MDPROBE.cue)
+
+edio dead (RAW FFFF). 0x10: "MEGA" in the buffer; 0x16 done, answer 0; 0x27: answer 0x1A00 (26 tracks); every other
+command (0x17-0x3B, 0x87, 0x82): done, the answer and the buffer unchanged - nothing for files through MD+.
+
+## V2 (MDSWITCH.32X, no .cue beside it; MDCUE.cue in its folder)
+
+Started without MD+ (edio alive), the game mounts MDCUE.cue (CMD_CD_MOUNT 0x41) and sets the features byte's fea_mdp
+bit itself (CMD_MEM_WR to FCI 0x018000FA), checks MD+ (0x1000, 0x2700, track 2 played for 5 s), clears the bit and checks
+edio again. Rows 1-H on the screen in that order.

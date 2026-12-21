@@ -295,52 +295,65 @@ static void line_ok(const char *what, int bad)
     put(row++, bad ? C_RED : C_GREEN, l.b);
 }
 
+static void line_cfg(int r, const char *t)
+{
+    md(0x1300, 0, 0, 0);
+    Ln l; z_(&l); s_(&l, t);
+    for (int i = 0; i < 4; i++) { h_(&l, (uint16_t)COMM_W(2 + 2 * i), 4); s_(&l, " "); }
+    put(r, (uint16_t)COMM_W(2) == 0xEEEE ? C_RED : C_WHITE, l.b); show();
+}
+static void line_edio(int r, const char *t)
+{
+    md(0x0A00, 0, 0, 0);
+    Ln l; z_(&l); s_(&l, t); s_(&l, "RAW "); h_(&l, (uint16_t)COMM_W(2), 4); s_(&l, " ST "); h_(&l, (uint16_t)COMM_W(4), 4);
+    const uint16_t raw = (uint16_t)COMM_W(2);
+    put(r, raw >> 8 == 0xA5 || raw >> 8 == 0x5A ? C_GREEN : C_RED, l.b); show();
+}
+static void line_mdp(int r, const char *t, uint16_t c)
+{
+    md((uint16_t)(0x1200 | (c >> 8)), (uint16_t)(c & 0xFF), 0, 0);
+    const uint16_t st = (uint16_t)COMM_W(4), id = (uint16_t)COMM_W(2);
+    Ln l; z_(&l); s_(&l, t); s_(&l, "ID "); h_(&l, id, 4);
+    s_(&l, st == 0 ? " D " : st == 0xFFFF ? " T " : " B "); h_(&l, (uint16_t)COMM_W(6), 4); s_(&l, " ");
+    h_(&l, (uint16_t)COMM_W(8), 4); h_(&l, (uint16_t)COMM_W(10), 4);
+    put(r, id == 0x5241 ? C_GREEN : C_RED, l.b); show();
+}
 int main(void)
 {
     MARS_VDP_DISPMODE = MARS_224_LINES | MARS_VDP_MODE_256;
     palette();
     for (int i = 0; i < 2; i++) { line_table(); clear(); flip(); }
-    put(0, C_YELLOW, "MD+ COMMAND PROBE (DOOM SD) V1");
+    put(0, C_YELLOW, "MD+ SWITCH PROBE V2 (NO CUE BESIDE ME)");
     JOB->armed = 0; COMM_W(14) = 0; COMM_W(12) = 0;
-    put(1, C_CYAN, "EDIO STATUS..."); show();
     md(0x0600, 0x8000, 0, 0);
     md(0x0601, 1, 0, 0);
-    {   /* the SD card's own channel first: with MD+ on it should not answer (0xFFFF / 0x200) */
-        md(0x0A00, 0, 0, 0);
-        Ln l; z_(&l); s_(&l, "EDIO RAW "); h_(&l, (uint16_t)COMM_W(2), 4); s_(&l, " ST "); h_(&l, (uint16_t)COMM_W(4), 4);
-        s_(&l, " DIR "); h_(&l, (uint16_t)COMM_W(6), 4);
-        put(1, (uint16_t)COMM_W(2) >> 8 == 0xA5 || (uint16_t)COMM_W(2) >> 8 == 0x5A ? C_GREEN : C_RED, l.b);
-        show();
-    }
-    /* cc, st(D done / T timed out / B busy), the answer word, the buffer's first 4 bytes; two a line */
-    static const uint8_t cmds[] = {
-        0x10, 0x16, 0x27, 0x87,
-        0x17, 0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26,
-        0x28, 0x29, 0x2A, 0x2B, 0x2C, 0x2D, 0x2E, 0x2F, 0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37,
-        0x38, 0x39, 0x3A, 0x3B, 0x82 };
-    const int n = (int)sizeof cmds;
-    uint16_t id0 = 0;
-    for (int k = 0; k < n; k += 2)
-    {
-        Ln l; z_(&l);
-        for (int j = k; j < k + 2 && j < n; j++)
-        {
-            md((uint16_t)(0x1200 | cmds[j]), 0, 0, 0);
-            const uint16_t st = (uint16_t)COMM_W(4);
-            if (!id0) id0 = (uint16_t)COMM_W(2);
-            h_(&l, cmds[j], 2);
-            s_(&l, st == 0 ? "D" : st == 0xFFFF ? "T" : "B");
-            h_(&l, (uint16_t)COMM_W(6), 4); s_(&l, " ");
-            h_(&l, (uint16_t)COMM_W(8), 4); h_(&l, (uint16_t)COMM_W(10), 4);
-            s_(&l, j == k ? "  " : "");
-        }
-        put(2 + k / 2, C_WHITE, l.b);
-        show();
-    }
-    {
-        Ln l; z_(&l); s_(&l, "DONE  ID "); h_(&l, id0, 4); s_(&l, id0 == 0x5241 ? " MD+ ON" : " MD+ OFF");
-        put(NL - 1, C_YELLOW, l.b);
-    }
+    line_edio(1, "1 EDIO ");
+    md(0x0B00, 0, 0, 0);
+    { Ln l; z_(&l); s_(&l, "2 ROM PATH LEN "); h_(&l, (uint16_t)COMM_W(2), 4); s_(&l, " ST "); h_(&l, (uint16_t)COMM_W(4), 4); put(2, C_GREY, l.b); show(); }
+    line_cfg(3, "3 CFG ");
+    line_mdp(4, "4 MD+ 1000 ", 0x1000);
+    md(0x1301, 0, 0, 0);
+    { Ln l; z_(&l); s_(&l, "5 MOUNT MDCUE.CUE ST "); h_(&l, (uint16_t)COMM_W(2), 4); put(5, (uint16_t)COMM_W(2) == 0 ? C_GREEN : C_RED, l.b); show(); }
+    line_cfg(6, "6 CFG ");
+    md(0x1300, 0, 0, 0);
+    const uint8_t feat = (uint16_t)COMM_W(2) == 0xEEEE ? 0 : (uint8_t)((uint16_t)COMM_W(4) >> 8);   /* byte 2 (0 when unread) */
+    md(0x1302, (uint16_t)(feat | 2), 0, 0);
+    { Ln l; z_(&l); s_(&l, "7 FEATURES "); h_(&l, feat, 2); s_(&l, " -> "); h_(&l, feat | 2, 2); put(7, C_GREY, l.b); show(); }
+    { uint32_t t = gTicks; while (gTicks - t < 30) { } }
+    line_mdp(8, "8 MD+ 1000 ", 0x1000);
+    line_mdp(9, "9 MD+ 2700 ", 0x2700);
+    line_mdp(10, "A MD+ 1202 ", 0x1202);                          /* track 2 repeated: listen */
+    line_edio(11, "B EDIO ");
+    line_cfg(12, "C CFG ");
+    { uint32_t t = gTicks; while (gTicks - t < 300) { } }           /* 5 s of music */
+    line_mdp(13, "D MD+ 1300 ", 0x1300);
+    md(0x1302, feat, 0, 0);
+    { Ln l; z_(&l); s_(&l, "E FEATURES BACK "); h_(&l, feat, 2); put(14, C_GREY, l.b); show(); }
+    { uint32_t t = gTicks; while (gTicks - t < 30) { } }
+    line_edio(15, "F EDIO ");
+    line_cfg(16, "G CFG ");
+    line_mdp(17, "H MD+ 1000 ", 0x1000);
+    put(NL - 1, C_YELLOW, "DONE - PHOTOGRAPH THIS SCREEN");
     show();
     for (;;) { }
     return 0;

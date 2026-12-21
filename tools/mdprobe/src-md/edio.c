@@ -390,6 +390,48 @@ static void cmd_mdp(uint8_t cc, uint8_t arg)
     COMMW(2) = id; COMMW(4) = st; COMMW(6) = rsp; COMMW(8) = b0; COMMW(10) = b1; COMMW(12) = b2;
 }
 
+/* V2 (21 Dec): MD+ turned on by the game.  The cart's 8 system-config bytes (sys_cfg.sv: map_idx, masks, features -
+ * bit 1 fea_mdp, bram cfg, ...) sit at FCI 0x018000F8 (pi_map.sv ce_cfg); the MCU writes them for its menu.  edio's
+ * CMD_MEM_RD / CMD_MEM_WR (0x19 / 0x1A) reach them, CMD_CD_MOUNT (0x41) mounts a .cue.
+ *   0x1300 cfg read: COMM2-8 = the 8 bytes (0xEEEE no answer)
+ *   0x1301 mount <the ROM's folder>MDCUE.cue: COMM2 = status
+ *   0x1302 features byte = COMM2's low byte (cfg byte 2), COMM2 = 0 written */
+static void cmd_cfg_rd(void)
+{
+    uint8_t b[8], ack = 0;
+    int i, ok;
+    RV_ON();
+    ed_flush();
+    ed_cmd(0x19); put32(0x018000F8UL); put32(8); ed_wr(&ack, 1);
+    ok = ed_rd(b, 8) == 0;
+    RV_OFF();
+    for (i = 0; i < 4; i++) COMMW(2 + 2 * i) = ok ? (uint16_t)(b[2 * i] << 8 | b[2 * i + 1]) : 0xEEEE;
+}
+static void cmd_cd_mount(void)
+{
+    int i, slash = -1, n = 0;
+    uint16_t st;
+    for (i = 0; rom_path[i]; i++) if (rom_path[i] == '/') slash = i;
+    for (i = 0; i <= slash; i++) dpath[n++] = rom_path[i];
+    { const char *c = "MDCUE.cue"; while (*c) dpath[n++] = *c++; }
+    dpath[n] = 0;
+    RV_ON();
+    ed_flush();
+    ed_cmd(0x41); ed_str(dpath);
+    st = ed_status();
+    RV_OFF();
+    COMMW(2) = st;
+}
+static void cmd_feat_wr(uint8_t v)
+{
+    uint8_t ack = 0;
+    RV_ON();
+    ed_flush();
+    ed_cmd(0x1A); put32(0x018000FAUL); put32(1); ed_wr(&ack, 1); ed_wr(&v, 1);
+    RV_OFF();
+    COMMW(2) = 0;
+}
+
 void ed_dispatch(uint32_t c)
 {
     static int inited;
@@ -406,6 +448,7 @@ void ed_dispatch(uint32_t c)
     case 0x10: cmd_close(); break;
     case 0x11: cmd_lend_only(); break;
     case 0x12: cmd_mdp((uint8_t)c, (uint8_t)COMMW(2)); break;
+    case 0x13: if ((c & 0xFF) == 0) cmd_cfg_rd(); else if ((c & 0xFF) == 1) cmd_cd_mount(); else cmd_feat_wr((uint8_t)COMMW(2)); break;
     }
     RV_OFF();
     COMMW(0) = 0;

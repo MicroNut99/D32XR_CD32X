@@ -230,7 +230,7 @@ handle_req:
         bls     ed_fill
         cmpi.w  #0x08FF,d0
         bls     ed_verify
-        cmpi.w  #0x12FF,d0
+        cmpi.w  #0x13FF,d0
         bls     ed_card
 | unknown command
         move.w  #0,0xA15120         /* done */
