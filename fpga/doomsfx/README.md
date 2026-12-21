@@ -46,3 +46,7 @@ freed, by 42 walls in 16 colours; its 208 KB of SDRAM holds the level and the te
 second PSRAM, then a round of demos: centre, left, right, near / far and muffled, a dry room and a hall, a rocket
 crossing the hall, six pitches, six at once). The command window moved to 0x3FFC00 (kit 1: 0x3FFF00); ALLOFF does not
 clear the reverb's line (it dies away by itself: clearing took 16,384 clocks, 14 samples).
+
+Kit 2's first build (the owner's Quartus, 21 Dec 2026): 4,579 LEs (30 %), 376,832 memory bits (73 %), 29 multipliers;
+**setup slack -7.163 ns** (mega-pro.sta.rpt: vi -> the voice arrays -> two multiplies -> accl, 27.5 ns). Kit 2b: the
+voice copied into registers first, one multiply a state, narrower multipliers; Verilator again 0 samples different.

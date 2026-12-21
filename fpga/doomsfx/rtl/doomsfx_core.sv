@@ -121,6 +121,7 @@ module doomsfx_core(
     reg [31:0] v_start [0:NV-1], v_len [0:NV-1], v_pos [0:NV-1];
     reg signed [17:0] v_y [0:NV-1];
     reg [6:0]  room, mix;
+    reg [13:0] dl1, dl2;                // the reverb's taps (2048 + 56 room, and 3/4 of it), set with ROOM
 
 //************************************************************************************* the reverb line (block RAM)
     reg  [15:0] line [0:16383];
@@ -134,42 +135,54 @@ module doomsfx_core(
     reg [13:0] w;
 
 //************************************************************************************* the sequencer
-    localparam S_IDLE = 0, S_CMD = 1, S_V = 2, S_LOOK = 3, S_S0 = 4, S_S1 = 5, S_MIX1 = 6, S_MIX2 = 7, S_NEXT = 8,
-               S_TL = 9, S_TR = 10, S_TR2 = 11, S_OUT = 12, S_RD = 13;
-    reg [3:0]  st, ret;
+// Kit 2's first build (21 Dec 2026, the owner's Quartus): setup slack -7.2 ns at 50 MHz - two multiplies in a row,
+// the voices' arrays read through vi, 32-bit adds into the PSRAM's address. Now: the voice copied into registers
+// first, one multiply a state, every address made a state before it is used. The samples stay the model's.
+    localparam S_IDLE = 0, S_CMD = 1, S_V = 2, S_LOOK = 3, S_S0 = 4, S_S1 = 5, S_M1 = 6, S_M2 = 7, S_M3 = 8,
+               S_M4 = 9, S_M5 = 10, S_M6 = 11, S_M7 = 12, S_M8 = 13, S_NEXT = 14, S_TL = 15, S_TR = 16,
+               S_TR2 = 17, S_O1 = 18, S_O2 = 19, S_O3 = 20, S_RD = 21, S_VA = 22, S_LA = 23, S_ROOM = 24, S_PA = 25;
+    reg [4:0]  st, ret;
     reg [2:0]  vi;
-    reg [2:0]  lk;                      // the lookup's word
+    reg [2:0]  lk;
     reg [2:0]  rcnt;
     reg [15:0] rq;
     reg        pend_tick;
     reg signed [31:0] accl, accr, send;
     reg signed [16:0] s0, s1;
-    reg signed [17:0] x;
+    reg signed [17:0] dd, x, y;
+    reg signed [18:0] e;
+    reg signed [27:0] pr;
+    reg signed [29:0] pk;
+    reg signed [26:0] pl, prr, ps;
+    reg signed [31:0] ol, orr, ln, fb;
     reg signed [15:0] tl, tr;
     reg [15:0] magic;
     reg [31:0] tmp;
     reg [62:0] cw;
+    // the voice being mixed, copied from the arrays
+    reg [31:0] c_start, c_len, c_pos, c_idx, c_a;
+    reg [13:0] c_pi;
+    reg [6:0]  c_vl, c_vr, c_mu, c_se, c_id;
+    reg signed [17:0] c_y;
+    reg [8:0]  c_k;
+    reg [7:0]  c_fr;
+    reg        c_last;
+    reg [31:0] ea;                      // the bank entry's first word
     assign pop = st == S_IDLE && f_n != 0 && !pend_tick;
 
     function signed [15:0] clamp16(input signed [31:0] v);
         clamp16 = v > 32767 ? 16'sd32767 : v < -32768 ? -16'sd32768 : v[15:0];
     endfunction
 
-    wire [31:0] idx = v_pos[vi] >> 16;
-    wire [7:0]  fr  = v_pos[vi][15:8];
-    wire [31:0] d1  = 32'd2048 + 32'd56 * room;
-    wire [31:0] d2  = (d1 * 3) >> 2;
-
-    // a PSRAM read: r_addr, r_oe for 6 clocks, the word in rq (OutRun's orfx: 6 clocks at 50 MHz)
-    task automatic psram(input [31:0] word, input [3:0] back);
+    task automatic psram(input [31:0] word, input [4:0] back);
         r_addr <= {word[21:0], 1'b0}; r_oe <= 1'b1; rcnt <= 0; ret <= back; st <= S_RD;
     endtask
 
-    integer i;
     always @(posedge clk)
     if (rst) begin
         st <= S_IDLE; r_oe <= 0; l_we <= 0; pend_tick <= 0; v_on <= 0; v_look <= 0; room <= 0; mix <= 0; w <= 0;
-        n_cmds <= 0; n_ticks <= 0; count <= 0; lastop <= 0; snd_l <= 0; snd_r <= 0;
+        dl1 <= 14'd2048; dl2 <= 14'd1536;
+        n_cmds <= 0; n_ticks <= 0; count <= 0; lastop <= 0; snd_l <= 0; snd_r <= 0; n_bad_inc <= 0;
     end else begin
         l_we <= 1'b0; n_bad_inc <= 1'b0;
         if (tick) pend_tick <= 1'b1;
@@ -194,28 +207,47 @@ module doomsfx_core(
                       v_pi[cw[57:55]] <= {cw[40:34], cw[33:27]}; v_mu[cw[57:55]] <= cw[26:20]; v_se[cw[57:55]] <= cw[19:13];
                   end else n_bad_inc <= 1'b1;
             4'hA: if (cw[58:55] < NV) begin v_on[cw[57:55]] <= 0; v_look[cw[57:55]] <= 0; end else n_bad_inc <= 1'b1;
-            4'hB: begin room <= cw[54:48]; mix <= cw[47:41]; end
+            4'hB: begin room <= cw[54:48]; mix <= cw[47:41]; st <= S_ROOM; end
             4'hC: begin v_on <= 0; v_look <= 0; end
             default: ;
             endcase
         end
+        S_ROOM: begin                   // the taps: 2048 + 56 room, and (that x 3) >> 2
+            tmp <= 32'd2048 + 32'd56 * room;
+            st <= S_LA;
+        end
+        S_LA: begin dl1 <= tmp[13:0]; dl2 <= ((tmp * 3) >> 2); st <= S_IDLE; end
         S_V:
-            if (vi == NV) begin l_a <= w - d1[13:0]; st <= S_TL; end
-            else if (v_look[vi]) begin lk <= 0; psram(32'd0, S_LOOK); end
-            else if (v_on[vi]) psram(v_start[vi] + idx, S_S0);
-            else vi <= vi + 1'd1;
+            if (vi == NV) begin l_a <= w - dl1; st <= S_TL; end
+            else begin                  // the voice into registers
+                c_start <= v_start[vi]; c_len <= v_len[vi]; c_pos <= v_pos[vi]; c_pi <= v_pi[vi];
+                c_vl <= v_vl[vi]; c_vr <= v_vr[vi]; c_mu <= v_mu[vi]; c_se <= v_se[vi]; c_y <= v_y[vi];
+                c_id <= v_id[vi];
+                if (v_look[vi]) begin lk <= 0; ea <= 32'd2 + {23'd0, v_id[vi], 2'd0}; psram(32'd0, S_LOOK); end
+                else if (v_on[vi]) st <= S_VA;
+                else vi <= vi + 1'd1;
+            end
+        S_VA: begin                     // the sample's address, its fraction, the low-pass's factor
+            c_idx <= c_pos >> 16; c_fr <= c_pos[15:8]; c_k <= 9'd256 - {1'b0, c_mu, 1'b0};
+            c_a <= c_start + (c_pos >> 16);
+            st <= S_PA;
+        end
+        S_PA: begin                     // the first sample's read; is there a second?
+            c_last <= c_idx + 1 >= c_len;
+            psram(c_a, S_S0);
+        end
         S_LOOK: begin                   // the bank's words 0, 1 and the entry's 4
             case (lk)
             3'd0: begin magic <= rq; lk <= 1; psram(32'd1, S_LOOK); end
-            3'd1: begin count <= rq; lk <= 2; psram(32'd2 + 4 * v_id[vi], S_LOOK); end
-            3'd2: begin tmp[31:16] <= rq; lk <= 3; psram(32'd3 + 4 * v_id[vi], S_LOOK); end
-            3'd3: begin v_start[vi] <= {tmp[31:16], rq}; lk <= 4; psram(32'd4 + 4 * v_id[vi], S_LOOK); end
-            3'd4: begin tmp[31:16] <= rq; lk <= 5; psram(32'd5 + 4 * v_id[vi], S_LOOK); end
+            3'd1: begin count <= rq; lk <= 2; psram(ea, S_LOOK); end
+            3'd2: begin tmp[31:16] <= rq; lk <= 3; psram(ea + 1, S_LOOK); end
+            3'd3: begin c_start <= {tmp[31:16], rq}; v_start[vi] <= {tmp[31:16], rq}; lk <= 4; psram(ea + 2, S_LOOK); end
+            3'd4: begin tmp[31:16] <= rq; lk <= 5; psram(ea + 3, S_LOOK); end
             default: begin
                 v_look[vi] <= 0;
-                v_len[vi] <= {tmp[31:16], rq};
-                if (magic == 16'h5342 && v_id[vi] < count && {tmp[31:16], rq} != 0) begin
-                    v_on[vi] <= 1; st <= S_V;              // and played at this tick (as the model)
+                v_len[vi] <= {tmp[31:16], rq}; c_len <= {tmp[31:16], rq};
+                if (magic == 16'h5342 && {9'd0, c_id} < count && {tmp[31:16], rq} != 0) begin
+                    v_on[vi] <= 1; st <= S_VA;             // and played at this tick (as the model)
                 end else begin
                     v_on[vi] <= 0; vi <= vi + 1'd1; st <= S_V;
                 end
@@ -224,42 +256,49 @@ module doomsfx_core(
         end
         S_S0: begin
             s0 <= $signed(rq);
-            if (idx + 1 < v_len[vi]) psram(v_start[vi] + idx + 1, S_S1);
-            else begin s1 <= 0; st <= S_MIX1; end
+            if (!c_last) psram(c_a + 1, S_S1);
+            else begin s1 <= 0; st <= S_M1; end
         end
-        S_S1: begin s1 <= $signed(rq); st <= S_MIX1; end
-        S_MIX1: begin : mix1
-            reg signed [31:0] a0, a1, f;
-            a0 = s0; a1 = s1; f = {24'd0, fr};
-            x <= a0 + (((a1 - a0) * f) >>> 8);
-            st <= S_MIX2;
+        S_S1: begin s1 <= $signed(rq); st <= S_M1; end
+        S_M1: begin dd <= s1 - s0; st <= S_M2; end
+        S_M2: begin pr <= dd * $signed({1'b0, c_fr}); st <= S_M3; end
+        S_M3: begin x <= s0 + (pr >>> 8); st <= S_M4; end
+        S_M4: begin e <= x - $signed(c_y); st <= S_M5; end
+        S_M5: begin pk <= e * $signed({1'b0, c_k}); st <= S_M6; end
+        S_M6: begin y <= $signed(c_y) + (pk >>> 8); st <= S_M7; end
+        S_M7: begin
+            v_y[vi] <= y;
+            pl  <= y * $signed({1'b0, c_vl});
+            prr <= y * $signed({1'b0, c_vr});
+            ps  <= y * $signed({1'b0, c_se});
+            c_pos <= c_pos + {14'd0, c_pi, 4'd0};
+            st <= S_M8;
         end
-        S_MIX2: begin : mix2
-            reg signed [31:0] y, xx, yy, k, vl, vr, se;
-            xx = x; yy = v_y[vi]; k = 32'sd256 - 2 * {25'd0, v_mu[vi]};
-            vl = {25'd0, v_vl[vi]}; vr = {25'd0, v_vr[vi]}; se = {25'd0, v_se[vi]};
-            y = yy + (((xx - yy) * k) >>> 8);
-            v_y[vi] <= y[17:0];
-            accl <= accl + ((y * vl) >>> 7);
-            accr <= accr + ((y * vr) >>> 7);
-            send <= send + ((y * se) >>> 7);
-            v_pos[vi] <= v_pos[vi] + {14'd0, v_pi[vi], 4'd0};
+        S_M8: begin
+            accl <= accl + (pl >>> 7); accr <= accr + (prr >>> 7); send <= send + (ps >>> 7);
+            v_pos[vi] <= c_pos;
             st <= S_NEXT;
         end
         S_NEXT: begin
-            if ((v_pos[vi] >> 16) >= v_len[vi]) v_on[vi] <= 0;
+            if ((c_pos >> 16) >= c_len) v_on[vi] <= 0;
             vi <= vi + 1'd1; st <= S_V;
         end
-        S_TL: begin l_a <= w - d2[13:0]; st <= S_TR; end         // l_q: the left tap next clock
+        S_TL: begin l_a <= w - dl2; st <= S_TR; end           // l_q: the left tap next clock
         S_TR: begin tl <= l_q; st <= S_TR2; end
-        S_TR2: begin tr <= l_q; st <= S_OUT; end
-        S_OUT: begin : out
-            reg signed [31:0] fb, a, c, m, ol, orr, ln;
-            a = tl; c = tr; m = {25'd0, mix};
-            fb = ((a + c) * 32'sd45) >>> 7;
-            ln = (send >>> 2) + fb;
-            ol = accl + ((a * m) >>> 7);
-            orr = accr + ((c * m) >>> 7);
+        S_TR2: begin tr <= l_q; st <= S_O1; end
+        S_O1: begin
+            fb  <= ($signed({{16{tl[15]}}, tl}) + $signed({{16{tr[15]}}, tr})) * 32'sd45;
+            ol  <= $signed({{16{tl[15]}}, tl}) * $signed({25'd0, mix});
+            orr <= $signed({{16{tr[15]}}, tr}) * $signed({25'd0, mix});
+            st <= S_O2;
+        end
+        S_O2: begin
+            ln  <= (send >>> 2) + (fb >>> 7);
+            ol  <= accl + (ol >>> 7);
+            orr <= accr + (orr >>> 7);
+            st <= S_O3;
+        end
+        S_O3: begin
             l_a <= w; l_d <= clamp16(ln); l_we <= 1'b1;
             w <= w + 1'd1;
             snd_l <= clamp16(ol);
@@ -273,6 +312,5 @@ module doomsfx_core(
         default: st <= S_IDLE;
         endcase
     end
-
 
 endmodule
