@@ -299,6 +299,8 @@ void scd_stream_cmd(char cmd)
     write_byte(0xA1200E, 0x00); // acknowledge receipt of command result
 }
 
+uint16_t initcd_stage;   /* CARTSD_DIAG (main.c): 0 no BIOS found, 1 BIOS found, 2 Sub-CPU answered, 3 ready */
+
 uint16_t InitCD(void)
 {
     char *bios;
@@ -325,6 +327,7 @@ uint16_t InitCD(void)
             }
         }
     }
+    initcd_stage = 1;
 
     /*
      * Reset the Gate Array - this specific sequence of writes is recognized by
@@ -386,7 +389,9 @@ uint16_t InitCD(void)
     /*
      * Wait for Sub-CPU to indicate it is ready to receive commands
      */
+    initcd_stage = 2;
     while (read_byte(0xA1200F) != 0x00) ;
+    initcd_stage = 3;
 
     scd_init_pcm();
 

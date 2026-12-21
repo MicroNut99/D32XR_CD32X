@@ -38,6 +38,16 @@ int main(void)
        (SOUNDS.WAD, from the SD card) on its PCM chip.  No MD+: with MD+ on (a .cue beside the ROM) the EverDrive's
        MCU stops answering the SD card's commands (V1F-V2D, tools/mdprobe, 21 Dec 2026). */
     cd_ok = InitCD();
+#ifdef CARTSD_DIAG
+    {   /* 3 s of one colour: white = the Sega CD ready, orange = no CD BIOS seen at 0x415800 / 0x416000 / 0x41AD00,
+           purple = BIOS found but the Sub-CPU never answered */
+        extern void sd_diag(uint16_t c);
+        extern uint16_t initcd_stage;
+        volatile long w;
+        sd_diag(cd_ok ? 0x0EEE : initcd_stage == 0 ? 0x006E : 0x0E0A);
+        for (w = 0; w < 1500000; w++) ;
+    }
+#endif
 #else
     cd_ok = InitCD();
 #endif
