@@ -1399,6 +1399,25 @@ start_cd:
         bra     main_loop
 
 9:
+.ifdef CARTSD
+| CARTSD + fpga/doomsfx kit 3 (22 Dec 2026): no disc in a Sega CD (or none attached) and the SD card has the CD tracks
+| as files (sd_fs.c sd_mus_tracks): the track's MUSnn.BIN into the cart for the FPGA's music voice (sd_music, the SH2s
+| parked meanwhile). COMM2 = 0x4D55 when it is there: the SH2 then starts the voice (marssound.c S_PlayCDTrack)
+        tst.b   cd_ok
+        bne.b   19f                 /* a disc: its CD audio */
+        tst.w   sd_mus_tracks
+        beq.b   19f
+        moveq   #0,d0
+        move.w  0xA15122,d0         /* COMM2 = track | repeat flag */
+        andi.w  #0x7FFF,d0
+        move.l  d0,-(sp)
+        jsr     sd_music
+        addq.l  #4,sp
+        move.w  d0,0xA15122         /* 0x4D55: loaded */
+        move.w  #0,0xA15120         /* done */
+        bra     main_loop
+19:
+.endif
         tst.w   cd_ok
         beq     2f                  /* couldn't init cd */
         tst.b   cd_ok
@@ -1647,6 +1666,14 @@ read_cdstate:
         move.w  d1,number_tracks
 0:
         move.w  number_tracks,d0
+.ifdef CARTSD
+        tst.b   cd_ok
+        bne.b   18f                 /* a disc: its tracks */
+        tst.w   sd_mus_tracks
+        beq.b   18f
+        move.w  sd_mus_tracks,d0    /* the SD card's MUSnn.BIN (start_cd) */
+18:
+.endif
         lsl.l   #2,d0
         or.w    cd_ok,d0
 .ifdef CARTSD

@@ -88,7 +88,7 @@ static int ram_probe(int32_t *size) SD_ATTR;
 static int ram_finfo(int32_t *size) SD_ATTR;
 static int ram_select(int reopen, int32_t pos) SD_ATTR;
 static int ram_block(uint8_t *d, uint16_t n) SD_ATTR;
-static int ram_sfxbank(void) SD_ATTR;
+static int ram_tomem(uint32_t dest, uint32_t max) SD_ATTR;
 
 static void put16(uint16_t v) { ED_DATA = (uint8_t)(v >> 8); ED_DATA = (uint8_t)v; }
 static void put32(uint32_t v) { put16((uint16_t)(v >> 16)); put16((uint16_t)v); }
@@ -303,7 +303,8 @@ static int ram_block(uint8_t *d, uint16_t n)
    (55A8 then 55A0) with bit 1 (busy) clear. 0 = copied, else what failed */
 static char sd_bankfile[] = "SFXBANK.BIN";
 uint16_t sd_bank_st = 0xFFFF;           /* (for a diagnostic) */
-static int ram_sfxbank(void)
+/* the file sd_path into the cart at dest (FCI address), at most max bytes; 0 = copied (also used for MUSnn.BIN) */
+static int ram_tomem(uint32_t dest, uint32_t max)
 {
     uint16_t sr, s;
     int32_t size = 0;
@@ -312,10 +313,11 @@ static int ram_sfxbank(void)
     RV_ON(sr);
     r = ed_finfo(sd_path, &size);
     if (r || size <= 0) { ed_flush(); RV_OFF(sr); return r ? r : 0x100; }
+    if ((uint32_t)size > max) { ed_flush(); RV_OFF(sr); return 0x400; }
     ed_cmd(0xC9); ED_DATA = 0x01; ed_str(sd_path);     /* FOPN, FA_READ */
     r = ed_status();
     if (r) { ed_flush(); RV_OFF(sr); return 0x200 | r; }
-    ed_cmd(0xCB); put32(0x800000UL); put32((uint32_t)size);   /* FRD_MEM */
+    ed_cmd(0xCB); put32(dest); put32((uint32_t)size);   /* FRD_MEM */
     ED_SYS = 0x02;
     ED_DATA = 0;
     for (n = 0, r = 0x300; n < 9000000UL; n++) {
@@ -352,6 +354,43 @@ static int sd_make_path(const char *name)
     return j > 0;
 }
 
+/* fpga/doomsfx kit 3 (22 Dec 2026): the CD tracks as files, for the FPGA's music voice when there is no disc - MUSnn.BIN
+   (fpga/doomsfx/tools/make_music.py: the IDKFA disc's track nn, IMA ADPCM at 22,050 Hz), copied into the second PSRAM
+   at 0xA00000 (its word 0x100000, where the core reads music), at most 4 MB. sd_mus_tracks: the disc's track count as
+   read_cdstate gives it (the data track 1 and MUS02.BIN on until the first missing), 0 for none */
+uint16_t sd_mus_tracks = 0;
+uint16_t sd_mus_st = 0xFFFF;            /* (for a diagnostic) */
+static char sd_musname[] = "MUS00.BIN";
+static void sd_mus_name(int n) { sd_musname[3] = (char)('0' + n / 10); sd_musname[4] = (char)('0' + n % 10); sd_make_path(sd_musname); }
+
+/* (SH2s parked) */
+static void sd_mus_count(void)
+{
+    int32_t size;
+    int n, r;
+    for (n = 2; n < 64; n++) {
+        sd_mus_name(n);
+        size = 0;
+        r = ram_finfo(&size);           /* (from work RAM: the cart is gone while RV = 1) */
+        if (r || size <= 0)
+            break;
+    }
+    sd_mus_tracks = n > 2 ? (uint16_t)(n - 1) : 0;
+}
+
+/* crt0.s start_cd: track n's file into the cart; 0x4D55 when it is there, else 0 */
+uint16_t sd_music(uint32_t track)
+{
+    if (!sd_ok || track < 2 || track > sd_mus_tracks)
+        return 0;
+    sd_mus_name((int)track);
+    sd_park();
+    sd_mus_st = (uint16_t)ram_tomem(0xA00000UL, 0x400000UL);
+    sd_open_now = -1;                   /* (the MCU's open file closed) */
+    sd_unpark();
+    return sd_mus_st ? 0 : 0x4D55;
+}
+
 /* once: is there an MCU, and the folder's DIR.BIN?  sd_ok = 2 if so */
 uint16_t sd_probe(void)
 {
@@ -368,8 +407,9 @@ uint16_t sd_probe(void)
         sd_ok = 2;
     if (sd_ok) {                        /* the FPGA's sounds (fpga/doomsfx): harmless without its core */
         sd_make_path(sd_bankfile);
-        sd_bank_st = (uint16_t)ram_sfxbank();
+        sd_bank_st = (uint16_t)ram_tomem(0x800000UL, 0x200000UL);
         sd_open_now = -1;
+        sd_mus_count();
     }
     DIAG(sd_ok ? 0x0EE0 : 0x000E);      /* cyan: DIR.BIN found / red: not found */
     sd_unpark();

@@ -401,6 +401,8 @@ if [ -n "${CARTSD:-}" ]; then
   # fpga/doomsfx: the FPGA's sounds (SFXBANK.BIN, from this build's SOUNDS.WAD) and its core's command window - the ROM
   # must end below cart 0x3FFC00 (the core answers reads from there on)
   python3 "$HERE/fpga/doomsfx/tools/make_sfxbank.py" "$DISC/SOUNDS.WAD" "$SDF/SFXBANK.BIN" || { echo "*** SFXBANK.BIN failed"; exit 1; }
+  # fpga/doomsfx kit 3: the disc's CD audio tracks as MUSnn.BIN, for the FPGA's music voice when no disc is in a Sega CD
+  python3 "$HERE/fpga/doomsfx/tools/make_music.py" "$HERE/discs/$NAME/$NAME.cue" "$SDF" || { echo "*** MUSnn.BIN failed"; exit 1; }
   python3 - "$HERE/discs/$NAME/$NAME.32x" <<'PYEOF' || exit 1
 import sys
 d = open(sys.argv[1], 'rb').read()
@@ -411,8 +413,8 @@ print('    the ROM ends at 0x%06X, below the sound core\'s window (0x3FFC00)' % 
 PYEOF
   [ -f "$HERE/fpga/doomsfx/quartus/mega-pro.rbf" ] && cp "$HERE/fpga/doomsfx/quartus/mega-pro.rbf" "$HERE/discs/$NAME/"
   echo "==> the SD card (Mega EverDrive PRO): discs/$NAME/DOOM32XSD/ to the card's root (the WADs, SOUNDS.WAD,"
-  echo "    SFXBANK.BIN), and $NAME.32x with mega-pro.rbf (fpga/doomsfx) in one folder, no .cue beside it."
-  echo "    A Sega CD, if attached, plays the CD music from the disc in its drive."
+  echo "    SFXBANK.BIN, MUSnn.BIN), and $NAME.32x with mega-pro.rbf (fpga/doomsfx) in one folder, no .cue beside it."
+  echo "    A Sega CD with a disc in its drive plays that disc's CD music; without one the FPGA plays MUSnn.BIN."
   exit 0
 fi
 if [ -n "${CARTCD:-}" ]; then

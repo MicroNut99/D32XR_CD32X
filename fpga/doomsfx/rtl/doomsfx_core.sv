@@ -23,7 +23,7 @@ module doomsfx_core(
     output reg signed [15:0] snd_l,
     output reg signed [15:0] snd_r
 );
-    localparam [15:0] KIT = 16'h0002;
+    localparam [15:0] KIT = 16'h0003;     // kit 3: the music voice
     localparam NV = 6;
 
 //************************************************************************************* the console's reads
@@ -42,7 +42,7 @@ module doomsfx_core(
         case (addr[3:1])
         3'd0: q <= 16'h5346;
         3'd1: q <= KIT;
-        3'd2: q <= {10'd0, v_on | v_look};
+        3'd2: q <= {7'd0, m_on | m_start, 2'd0, v_on | v_look};
         3'd3: q <= n_cmds;
         3'd4: q <= n_bad;
         3'd5: q <= n_ticks;
@@ -63,10 +63,12 @@ module doomsfx_core(
         4'h8: nargs = 3'd7;
         4'h9: nargs = 3'd6;
         4'hB: nargs = 3'd2;
+        4'hD: nargs = 3'd2;
+        4'hF: nargs = 3'd1;
         default: nargs = 3'd0;
         endcase
     endfunction
-    wire op_ok = b[7:4] == 4'h8 || b[7:4] == 4'h9 || b[7:4] == 4'hA || b[7:4] == 4'hB || b[7:4] == 4'hC;
+    wire op_ok = b[7:4] >= 4'h8;          // 8-F: all commands (kit 3: D music, E music off, F music volume)
     reg        push;
     reg [62:0] push_w;
     wire       pop;
@@ -121,7 +123,37 @@ module doomsfx_core(
     reg [31:0] v_start [0:NV-1], v_len [0:NV-1], v_pos [0:NV-1];
     reg signed [17:0] v_y [0:NV-1];
     reg [6:0]  room, mix;
-    reg [13:0] dl1, dl2;                // the reverb's taps (2048 + 56 room, and 3/4 of it), set with ROOM
+    reg [13:0] dl1, dl2;
+    // the music (kit 3, doomsfx.c music())
+    reg        m_on, m_start, m_loop, m_phase;
+    reg [6:0]  m_vol;
+    reg [6:0]  m_idx;
+    reg signed [16:0] m_pred, m_prev2;
+    reg [31:0] m_pos, m_len;
+    reg signed [16:0] m_out;
+    reg [3:0]  m_nib;
+    reg [14:0] m_stp;
+    function [14:0] ima_step(input [6:0] i);
+        case (i)
+        0: ima_step = 7; 1: ima_step = 8; 2: ima_step = 9; 3: ima_step = 10; 4: ima_step = 11; 5: ima_step = 12;
+        6: ima_step = 13; 7: ima_step = 14; 8: ima_step = 16; 9: ima_step = 17; 10: ima_step = 19; 11: ima_step = 21;
+        12: ima_step = 23; 13: ima_step = 25; 14: ima_step = 28; 15: ima_step = 31; 16: ima_step = 34; 17: ima_step = 37;
+        18: ima_step = 41; 19: ima_step = 45; 20: ima_step = 50; 21: ima_step = 55; 22: ima_step = 60; 23: ima_step = 66;
+        24: ima_step = 73; 25: ima_step = 80; 26: ima_step = 88; 27: ima_step = 97; 28: ima_step = 107; 29: ima_step = 118;
+        30: ima_step = 130; 31: ima_step = 143; 32: ima_step = 157; 33: ima_step = 173; 34: ima_step = 190;
+        35: ima_step = 209; 36: ima_step = 230; 37: ima_step = 253; 38: ima_step = 279; 39: ima_step = 307;
+        40: ima_step = 337; 41: ima_step = 371; 42: ima_step = 408; 43: ima_step = 449; 44: ima_step = 494;
+        45: ima_step = 544; 46: ima_step = 598; 47: ima_step = 658; 48: ima_step = 724; 49: ima_step = 796;
+        50: ima_step = 876; 51: ima_step = 963; 52: ima_step = 1060; 53: ima_step = 1166; 54: ima_step = 1282;
+        55: ima_step = 1411; 56: ima_step = 1552; 57: ima_step = 1707; 58: ima_step = 1878; 59: ima_step = 2066;
+        60: ima_step = 2272; 61: ima_step = 2499; 62: ima_step = 2749; 63: ima_step = 3024; 64: ima_step = 3327;
+        65: ima_step = 3660; 66: ima_step = 4026; 67: ima_step = 4428; 68: ima_step = 4871; 69: ima_step = 5358;
+        70: ima_step = 5894; 71: ima_step = 6484; 72: ima_step = 7132; 73: ima_step = 7845; 74: ima_step = 8630;
+        75: ima_step = 9493; 76: ima_step = 10442; 77: ima_step = 11487; 78: ima_step = 12635; 79: ima_step = 13899;
+        80: ima_step = 15289; 81: ima_step = 16818; 82: ima_step = 18500; 83: ima_step = 20350; 84: ima_step = 22385;
+        85: ima_step = 24623; 86: ima_step = 27086; 87: ima_step = 29794; default: ima_step = 32767;
+        endcase
+    endfunction                // the reverb's taps (2048 + 56 room, and 3/4 of it), set with ROOM
 
 //************************************************************************************* the reverb line (block RAM)
     reg  [15:0] line [0:16383];
@@ -140,8 +172,9 @@ module doomsfx_core(
 // first, one multiply a state, every address made a state before it is used. The samples stay the model's.
     localparam S_IDLE = 0, S_CMD = 1, S_V = 2, S_LOOK = 3, S_S0 = 4, S_S1 = 5, S_M1 = 6, S_M2 = 7, S_M3 = 8,
                S_M4 = 9, S_M5 = 10, S_M6 = 11, S_M7 = 12, S_M8 = 13, S_NEXT = 14, S_TL = 15, S_TR = 16,
-               S_TR2 = 17, S_O1 = 18, S_O2 = 19, S_O3 = 20, S_RD = 21, S_VA = 22, S_LA = 23, S_ROOM = 24, S_PA = 25;
-    reg [4:0]  st, ret;
+               S_TR2 = 17, S_O1 = 18, S_O2 = 19, S_O3 = 20, S_RD = 21, S_VA = 22, S_LA = 23, S_ROOM = 24, S_PA = 25,
+               S_MU = 26, S_MH = 27, S_MD = 28, S_MD2 = 29, S_MV = 30, S_MV2 = 31, S_ME = 32;
+    reg [5:0]  st, ret;
     reg [2:0]  vi;
     reg [2:0]  lk;
     reg [2:0]  rcnt;
@@ -159,6 +192,7 @@ module doomsfx_core(
     reg [15:0] magic;
     reg [31:0] tmp;
     reg [62:0] cw;
+    reg signed [31:0] pk2;
     // the voice being mixed, copied from the arrays
     reg [31:0] c_start, c_len, c_pos, c_idx, c_a;
     reg [13:0] c_pi;
@@ -174,7 +208,7 @@ module doomsfx_core(
         clamp16 = v > 32767 ? 16'sd32767 : v < -32768 ? -16'sd32768 : v[15:0];
     endfunction
 
-    task automatic psram(input [31:0] word, input [4:0] back);
+    task automatic psram(input [31:0] word, input [5:0] back);
         r_addr <= {word[21:0], 1'b0}; r_oe <= 1'b1; rcnt <= 0; ret <= back; st <= S_RD;
     endtask
 
@@ -182,6 +216,7 @@ module doomsfx_core(
     if (rst) begin
         st <= S_IDLE; r_oe <= 0; l_we <= 0; pend_tick <= 0; v_on <= 0; v_look <= 0; room <= 0; mix <= 0; w <= 0;
         dl1 <= 14'd2048; dl2 <= 14'd1536;
+        m_on <= 0; m_start <= 0; m_vol <= 0; m_loop <= 0; m_phase <= 0;
         n_cmds <= 0; n_ticks <= 0; count <= 0; lastop <= 0; snd_l <= 0; snd_r <= 0; n_bad_inc <= 0;
     end else begin
         l_we <= 1'b0; n_bad_inc <= 1'b0;
@@ -191,7 +226,7 @@ module doomsfx_core(
             if (f_n != 0 && !pend_tick) begin cw <= fifo[f_rd]; st <= S_CMD; end
             else if (pend_tick) begin
                 pend_tick <= tick; n_ticks <= n_ticks + 1'd1;
-                accl <= 0; accr <= 0; send <= 0; vi <= 0; st <= S_V;
+                accl <= 0; accr <= 0; send <= 0; vi <= 0; st <= S_MU;
             end
         S_CMD: begin                    // a command (doomsfx.c run)
             n_cmds <= n_cmds + 1'd1; lastop <= cw[62:55]; st <= S_IDLE;
@@ -209,6 +244,9 @@ module doomsfx_core(
             4'hA: if (cw[58:55] < NV) begin v_on[cw[57:55]] <= 0; v_look[cw[57:55]] <= 0; end else n_bad_inc <= 1'b1;
             4'hB: begin room <= cw[54:48]; mix <= cw[47:41]; st <= S_ROOM; end
             4'hC: begin v_on <= 0; v_look <= 0; end
+            4'hD: begin m_vol <= cw[54:48]; m_loop <= cw[41]; m_on <= 0; m_start <= 1; end
+            4'hE: begin m_on <= 0; m_start <= 0; end
+            4'hF: m_vol <= cw[54:48];
             default: ;
             endcase
         end
@@ -217,6 +255,76 @@ module doomsfx_core(
             st <= S_LA;
         end
         S_LA: begin dl1 <= tmp[13:0]; dl2 <= ((tmp * 3) >> 2); st <= S_IDLE; end
+        // ---- the music (doomsfx.c music()), first in the sample: its output into accl / accr
+        S_MU:
+            if (m_start) begin lk <= 0; psram(32'h100000, S_MH); end
+            else if (!m_on) begin m_out <= 0; st <= S_MV; end
+            else if (m_phase) begin m_phase <= 0; m_out <= m_pred; st <= S_MV; end
+            else begin m_phase <= 1; psram(32'h100004 + (m_pos >> 2), S_MD); end
+        S_MH: begin                     // the header: magic, (word 1), the count's high and low words
+            case (lk)
+            3'd0: begin magic <= rq; lk <= 1; psram(32'h100002, S_MH); end
+            3'd1: begin tmp[31:16] <= rq; lk <= 2; psram(32'h100003, S_MH); end
+            default: begin
+                m_start <= 0;
+                m_len <= {tmp[31:16], rq};
+                m_on <= magic == 16'h4D55 && {tmp[31:16], rq} != 0;
+                m_pos <= 0; m_pred <= 0; m_idx <= 0; m_phase <= 0;
+                st <= S_MU;             // (and on with this sample, as the model)
+            end
+            endcase
+        end
+        S_MD: begin                     // the nibble and its step (one clock: the table)
+            case (m_pos[1:0])
+            2'd0: m_nib <= rq[15:12]; 2'd1: m_nib <= rq[11:8]; 2'd2: m_nib <= rq[7:4]; default: m_nib <= rq[3:0];
+            endcase
+            m_stp <= ima_step(m_idx);
+            st <= S_ME;
+        end
+        S_ME: begin : mdec              // the nibble decoded
+            reg [3:0] nib;
+            reg [14:0] stp;
+            reg signed [17:0] dlt, np;
+            reg signed [7:0] ni;
+            nib = m_nib;
+            stp = m_stp;
+            dlt = stp >> 3;
+            if (nib[2]) dlt = dlt + stp;
+            if (nib[1]) dlt = dlt + (stp >> 1);
+            if (nib[0]) dlt = dlt + (stp >> 2);
+            np = nib[3] ? m_pred - dlt : m_pred + dlt;
+            if (np > 32767) np = 32767;
+            if (np < -32768) np = -32768;
+            case (nib[2:0])
+            3'd4: ni = $signed({1'b0, m_idx}) + 2; 3'd5: ni = $signed({1'b0, m_idx}) + 4;
+            3'd6: ni = $signed({1'b0, m_idx}) + 6; 3'd7: ni = $signed({1'b0, m_idx}) + 8;
+            default: ni = $signed({1'b0, m_idx}) - 1;
+            endcase
+            if (ni < 0) ni = 0;
+            if (ni > 88) ni = 88;
+            m_prev2 <= m_pred;
+            m_pred <= np[16:0];
+            m_idx <= ni[6:0];
+            m_pos <= m_pos + 1;
+            st <= S_MD2;
+        end
+        S_MD2: begin                    // the end, the loop; the output halfway from the last sample
+            if (m_pos >= m_len) begin
+                if (m_loop) begin m_pos <= 0; m_pred <= 0; m_idx <= 0; m_out <= (m_prev2 + 17'sd0) >>> 1; end
+                else begin m_on <= 0; m_out <= (m_prev2 + m_pred) >>> 1; end
+            end else m_out <= (m_prev2 + m_pred) >>> 1;
+            st <= S_MV;
+        end
+        S_MV: begin : mvol
+            reg signed [31:0] mo, mv;
+            mo = m_out; mv = {25'd0, m_vol};
+            pk2 <= mo * mv;
+            st <= S_MV2;
+        end
+        S_MV2: begin                    // the music into both sides
+            accl <= pk2 >>> 7; accr <= pk2 >>> 7;
+            st <= S_V;
+        end
         S_V:
             if (vi == NV) begin l_a <= w - dl1; st <= S_TL; end
             else begin                  // the voice into registers

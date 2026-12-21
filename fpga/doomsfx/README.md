@@ -59,3 +59,22 @@ SFXBANK.BIN found in /DOOM32XSD/ and copied by the MCU into the second PSRAM, ev
 `CMDS 65 BAD 0 SOUNDS 94` after each. The video's sound (left / right level of the recording): the shotgun left only
 (120 / 1, 162 / 1) then right only (1 / 220), the rocket crossing from the left (152 / 37) to both, six at once the loudest
 (232 / 331). ("COPIED IN 16 MS" is not the copy's time: the SH2's vblank count stops while it waits with interrupts off.)
+
+## Kit 3 (22 Dec 2026): the music voice (the owner: "Go on SPCM")
+With no disc in a Sega CD (or no Sega CD), the CD audio tracks come from the SD card and the core plays them:
+- `tools/make_music.py <the disc's .cue> <folder>`: each AUDIO track as `MUSnn.BIN` (nn = the track's number on the disc):
+  mono, a 95-tap low-pass at 10 kHz, 22,050 Hz, IMA ADPCM (`tools/ima_enc.c`, whose decoder is the model's), header
+  `'MU' 0 <count:32>`, padded to 4 KB, at most 4 MB. The IDKFA disc: 25 tracks, 47 MB, the longest (13, 22) 3.3 MB.
+  `build.sh` makes them from the build's own disc; the owner's IDKFA tracks are made from his cue the same way.
+- The 68000 (`src-md/sd_fs.c`): at the SD probe it counts `MUS02.BIN` on (`sd_mus_tracks`, given to the SH2 as the disc's
+  track count by `read_cdstate`); `start_cd` with no disc copies the asked track into the second PSRAM at 0xA00000 (word
+  0x100000) with the MCU's bulk copy, the SH2s parked (~5 MB/s: 0.4-0.7 s at a level's start), and answers COMM2 = 0x4D55.
+- The SH2 (`marssound.c` `S_PlayCDTrack`): MUSOFF before the copy, MUSIC (volume, loop) after it; the music volume
+  option as MUSVOL; a resume of the track already playing loads nothing.
+- The core: MUSIC 0xD0 (vol, flags bit 0 loop), MUSOFF 0xE0, MUSVOL 0xF0 (vol); the voice decodes one nibble every
+  second output sample and outputs the halfway value between (22,050 -> 44,100 Hz), `m*vol>>7` into both sides, not into
+  the echo. Status word 2 bit 8: the music plays. Kit word 3.
+- Verilator (`sim/`, a MUSnn.BIN as the 5th argument, random music commands among the effects'): 0 samples different over
+  441,000 ticks with 6 music starts, and over the burst test. The model decodes a 440 Hz track at 41 dB SNR.
+- ares (branch `doomsfx`, the model): V7 with 25 test tones as MUSnn.BIN - the title's track 24 for its 10 s (not
+  looping), then the demo's track 6, then track 12: each the right tone.

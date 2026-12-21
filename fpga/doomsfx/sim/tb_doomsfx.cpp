@@ -1,5 +1,5 @@
 // tb_doomsfx.cpp - the core (rtl/doomsfx_core.sv) against the model (model/doomsfx.c), sample for sample.
-// Usage: tb_doomsfx <SFXBANK.BIN> [seconds] [out.wav]  (the bank: tools/make_sfxbank.py from the owner's SOUNDS.WAD)
+// Usage: tb_doomsfx <SFXBANK.BIN> [seconds] [out.wav|-] [burst|x] [MUSnn.BIN]  (the bank: tools/make_sfxbank.py from the owner's SOUNDS.WAD; kit 3: a music file at word 0x100000, random MUSIC / MUSOFF / MUSVOL commands)
 #include "Vdoomsfx_core.h"
 #include "verilated.h"
 #include <cstdio>
@@ -46,9 +46,18 @@ int main(int argc, char **argv)
     if (!f) { perror(argv[1]); return 2; }
     for (int c; (c = fgetc(f)) != EOF;) { int d = fgetc(f); bank.push_back((uint16_t)(c << 8 | d)); }
     fclose(f);
+    // (kit 3) a music file at the chip's word 0x100000: argv[5]
+    if (argc > 5) {
+        FILE *mf = fopen(argv[5], "rb");
+        if (!mf) { perror(argv[5]); return 2; }
+        if (bank.size() < 0x100000) bank.resize(0x100000, 0);
+        bank.resize(0x100000);
+        for (int c; (c = fgetc(mf)) != EOF;) { int d = fgetc(mf); bank.push_back((uint16_t)(c << 8 | d)); }
+        fclose(mf);
+    }
     double secs = argc > 2 ? atof(argv[2]) : 2.0;
     FILE *wav = argc > 3 && argv[3][0] != '-' ? fopen(argv[3], "wb") : nullptr;
-    const bool burst = argc > 4;
+    const bool burst = argc > 4 && argv[4][0] == 'b';
     if (wav) { static char h[44] = {0}; fwrite(h, 1, 44, wav); }
 
     t = new Vdoomsfx_core;
@@ -61,7 +70,7 @@ int main(int argc, char **argv)
     const int ticks = (int)(secs * 44100);
     uint32_t rng = 12345;
     auto rnd = [&](int n) { rng = rng * 1103515245u + 12345u; return (int)((rng >> 16) % n); };
-    long bad = 0, played = 0;
+    long bad = 0, played = 0, musics = 0;
     for (int k = 0; k < ticks; k++) {
         // the tick, then 1,133 clocks (50 MHz / 44,100); commands half way, as the model takes them between ticks
         t->tick = 1; clk1(); t->tick = 0;
@@ -85,7 +94,13 @@ int main(int argc, char **argv)
                 seq[n++] = 0x90 | v; seq[n++] = rnd(128); seq[n++] = rnd(128); int p = 700 + rnd(700);
                 seq[n++] = p >> 7; seq[n++] = p & 127; seq[n++] = rnd(128); seq[n++] = rnd(128);
             } else if (what == 7) seq[n++] = 0xA0 | v;
-            else if (what == 8) { seq[n++] = 0xB0; seq[n++] = rnd(128); seq[n++] = rnd(128); }
+            else if (what == 8) {
+                int m = rnd(4);
+                if (m == 0) { seq[n++] = 0xB0; seq[n++] = rnd(128); seq[n++] = rnd(128); }
+                else if (m == 1) { musics++; seq[n++] = 0xD0; seq[n++] = rnd(128); seq[n++] = rnd(2); }
+                else if (m == 2) { seq[n++] = 0xE0; }
+                else { seq[n++] = 0xF0; seq[n++] = rnd(128); }
+            }
             else { seq[n++] = rnd(2) ? 0xC0 : 0x86; seq[n++] = 0x05; }       // all off / a bad voice + a stray byte
             for (int i = 0; i < n; i++) { cmd_read(seq[i]); sfx_byte(&m, seq[i]); used += 12; }
         }
@@ -100,7 +115,7 @@ int main(int argc, char **argv)
         uint16_t c = status(k), mm = sfx_status(&m, k);
         if (k != SFXS_TICKS && c != mm) { printf("status %d: core %04x model %04x\n", k, c, mm); bad++; }
     }
-    printf("%d ticks, %ld sounds started, %ld samples different; status: cmds %u bad %u count %u\n",
+    printf("%ld music starts; ", musics); printf("%d ticks, %ld sounds started, %ld samples different; status: cmds %u bad %u count %u\n",
            ticks, played, bad, status(SFXS_CMDS), status(SFXS_BAD), status(SFXS_COUNT));
     if (wav) {
         long n = ftell(wav) - 44; fseek(wav, 0, SEEK_SET);

@@ -82,7 +82,11 @@ static VINT fx_avail = 0;
 static uint16_t fx_pitch[SFXCHANNELS];
 static int fx_room = -1, fx_mix = -1;
 static void fx_b(int b) { (void)FX_CART(0x3FFC00 + 2 * b); }
-static int fx_probe(void) { return FX_CART(0x3FFE00) == 0x5346 && FX_CART(0x3FFE02) == 2; }
+static int fx_kit = 0;
+/* kit 2: the effects; kit 3 (22 Dec 2026): and the music voice (the SD card's MUSnn.BIN, sd_fs.c sd_music) */
+static int fx_probe(void) { fx_kit = FX_CART(0x3FFE00) == 0x5346 ? FX_CART(0x3FFE02) : 0; return fx_kit >= 2 && fx_kit < 16; }
+static int fx_mus_track = 0;
+#define fx_music (fx_avail && fx_kit >= 3)
 static void fx_lr(int sep, int vol, int *l, int *r)
 {
 	int v = vol >> 1;                       /* 0-255 -> 0-127 */
@@ -210,6 +214,9 @@ VINT 			sfxvolume = 64;	/* range 0 - 64 */
 VINT 			musicvolume = 64;	/* range 0 - 64 */
 
 static VINT 	oldmusvol = -1;
+#ifdef CARTSD
+static int fx_musvol(void) { int v = musicvolume * 2; return v > 127 ? 127 : v < 0 ? 0 : v; }
+#endif
 
 VINT			musictype = mustype_fm;
 
@@ -865,6 +872,9 @@ void S_UpdateSounds(void)
 			int vol = musicvolume*4;
 			Mars_SetMusicVolume(vol > 255 ? 255 : vol);
 		}
+#ifdef CARTSD
+		if (fx_music) { fx_b(0xF0); fx_b(fx_musvol()); }
+#endif
 		oldmusvol = musicvolume;
 	}
 
@@ -993,6 +1003,34 @@ int S_SongForName(const char *str)
 static void S_StartSong2(int musiclump, int looping, int cdtrack);
 #endif
 
+static void S_PlayCDTrack(int playtrack, int looping)
+{
+#ifdef CARTSD
+	/* CARTSD + kit 3: no disc in a Sega CD (or no Sega CD), the CD track from the SD card instead (src-md/crt0.s
+	   start_cd -> sd_music: MUSnn.BIN into the cart, COMM2 = 'MU' when it is there), played by the FPGA's music voice */
+	if (fx_music)
+	{
+		if (fx_mus_track == playtrack && (fx_status() & 0x100))
+			return;                         /* playing already (a resume) */
+		fx_b(0xE0);                         /* off before the MCU writes over it */
+		fx_mus_track = 0;
+	}
+#endif
+	Mars_PlayTrack(1, playtrack, cd_pwad_name, -1, 0, looping);
+#ifdef CARTSD
+	if (fx_music && MARS_SYS_COMM2 == 0x4D55)
+	{
+		fx_mus_track = playtrack;
+		fx_b(0xD0); fx_b(fx_musvol()); fx_b(looping ? 1 : 0);
+		return;                             /* (not S_CDPlayStarted: no disc whose reads stop it) */
+	}
+#endif
+#ifdef CD32X
+	S_CDPlayStarted(playtrack, looping);
+#endif
+}
+
+
 void S_StartSong(int musiclump, int looping, int cdtrack)
 {
 #ifndef CD32X
@@ -1062,10 +1100,7 @@ static void S_StartSong2(int musiclump, int looping, int cdtrack)
 
 		if (curcdtrack == cdtrack && muslooping == looping)
 		{
-			Mars_PlayTrack(1, playtrack, cd_pwad_name, -1, 0, looping);
-#ifdef CD32X
-			S_CDPlayStarted(playtrack, looping);
-#endif
+			S_PlayCDTrack(playtrack, looping);
 			return;
 		}
 	}
@@ -1129,10 +1164,7 @@ static void S_StartSong2(int musiclump, int looping, int cdtrack)
 
 if (musictype == mustype_cd)
 	{
-		Mars_PlayTrack(1, playtrack, cd_pwad_name, -1, 0, looping);
-#ifdef CD32X
-		S_CDPlayStarted(playtrack, looping);
-#endif
+		S_PlayCDTrack(playtrack, looping);
 		return;
 	}
 
@@ -1166,6 +1198,9 @@ void S_StopSong(void)
 {
 #ifdef CD32X
 	cdplay_track = 0;
+#endif
+#ifdef CARTSD
+	if (fx_music) { fx_b(0xE0); fx_mus_track = 0; }
 #endif
 	Mars_StopTrack();
 	curmusic = mus_none;

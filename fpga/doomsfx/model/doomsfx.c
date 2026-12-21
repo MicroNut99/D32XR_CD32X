@@ -19,6 +19,9 @@ static int nargs(uint8_t op)
     case SFX_OP_STOP: return 0;
     case SFX_OP_ROOM: return 2;
     case SFX_OP_ALLOFF: return 0;
+    case SFX_OP_MUSIC: return 2;
+    case SFX_OP_MUSOFF: return 0;
+    case SFX_OP_MUSVOL: return 1;
     }
     return -1;
 }
@@ -52,6 +55,15 @@ static void run(sfx_t *s)
     case SFX_OP_ALLOFF:
         for (int i = 0; i < SFX_VOICES; i++) { s->v[i].on = 0; s->v[i].look = 0; }
         break;
+    case SFX_OP_MUSIC:
+        s->m_vol = a[0]; s->m_loop = a[1] & 1; s->m_on = 0; s->m_start = 1;
+        break;
+    case SFX_OP_MUSOFF:
+        s->m_on = 0; s->m_start = 0;
+        break;
+    case SFX_OP_MUSVOL:
+        s->m_vol = a[0];
+        break;
     }
 }
 
@@ -75,6 +87,7 @@ uint16_t sfx_status(const sfx_t *s, int k)
     if (k == SFXS_ACTIVE) {
         uint16_t m = 0;
         for (int i = 0; i < SFX_VOICES; i++) if (s->v[i].on || s->v[i].look) m |= (uint16_t)(1 << i);
+        if (s->m_on || s->m_start) m |= 0x100;
         return m;
     }
     if (k == SFXS_COUNT) return s->count;
@@ -82,6 +95,48 @@ uint16_t sfx_status(const sfx_t *s, int k)
 }
 
 static uint16_t rd(const uint16_t *bank, uint32_t nwords, uint32_t w) { return w < nwords ? bank[w] : 0; }
+
+static const int16_t ima_step[89] = {7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60,
+    66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658,
+    724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428,
+    4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623,
+    27086, 29794, 32767};
+static const int8_t ima_idx[8] = {-1, -1, -1, -1, 2, 4, 6, 8};
+
+/* the music's sample for this output sample (doomsfx.h) */
+static int32_t music(sfx_t *s, const uint16_t *bank, uint32_t nwords)
+{
+    if (s->m_start) {                                       /* PLAY: the header, read at this tick */
+        s->m_start = 0;
+        if (rd(bank, nwords, SFX_MUSIC_WORD) == SFX_MUSIC_MAGIC) {
+            s->m_len = (uint32_t)rd(bank, nwords, SFX_MUSIC_WORD + 2) << 16 | rd(bank, nwords, SFX_MUSIC_WORD + 3);
+            s->m_on = s->m_len > 0;
+        }
+        s->m_pos = 0; s->m_pred = 0; s->m_idx = 0; s->m_prev = 0; s->m_phase = 0;
+    }
+    if (!s->m_on) return 0;
+    if (s->m_phase) { s->m_phase = 0; return s->m_pred; }     /* the odd output sample: the sample itself */
+    s->m_phase = 1;
+    uint16_t wd = rd(bank, nwords, SFX_MUSIC_WORD + 4 + (s->m_pos >> 2));
+    int nib = (wd >> (12 - 4 * (s->m_pos & 3))) & 15;
+    int32_t st = ima_step[s->m_idx], d = st >> 3;
+    if (nib & 4) d += st;
+    if (nib & 2) d += st >> 1;
+    if (nib & 1) d += st >> 2;
+    int32_t prev = s->m_pred;
+    s->m_pred = nib & 8 ? s->m_pred - d : s->m_pred + d;
+    if (s->m_pred > 32767) s->m_pred = 32767;
+    if (s->m_pred < -32768) s->m_pred = -32768;
+    s->m_idx = (int16_t)(s->m_idx + ima_idx[nib & 7]);
+    if (s->m_idx < 0) s->m_idx = 0;
+    if (s->m_idx > 88) s->m_idx = 88;
+    s->m_pos++;
+    if (s->m_pos >= s->m_len) {
+        if (s->m_loop) { s->m_pos = 0; s->m_pred = 0; s->m_idx = 0; }
+        else s->m_on = 0;
+    }
+    return (prev + s->m_pred) >> 1;                         /* the even one: halfway from the last sample */
+}
 
 void sfx_tick(sfx_t *s, const uint16_t *bank, uint32_t nwords, int16_t *l, int16_t *r)
 {
@@ -112,6 +167,11 @@ void sfx_tick(sfx_t *s, const uint16_t *bank, uint32_t nwords, int16_t *l, int16
         send += (v->y * v->send) >> 7;
         v->pos += (uint32_t)v->pitch << 4;
         if ((v->pos >> 16) >= v->len) v->on = 0;
+    }
+    {
+        int32_t m = music(s, bank, nwords);
+        m = (m * s->m_vol) >> 7;
+        accl += m; accr += m;
     }
     uint32_t d = 2048u + 56u * s->room, d2 = (d * 3u) >> 2;
     int32_t tl = s->line[(s->w - d) & (SFX_LINE - 1)];
