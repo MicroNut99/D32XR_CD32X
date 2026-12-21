@@ -43,6 +43,9 @@ int16_t mars_requested_lines = 224;
 uint16_t mars_framebuffer_height = 224;
 
 uint16_t mars_cd_ok = 0;
+#ifdef CARTSD
+int mars_sd_diag[2];
+#endif
 uint16_t mars_num_cd_tracks = 0;
 #ifdef CD32X
 /* CD32X: counts the requests that make the drive read the disc (file open / read, directory,
@@ -410,6 +413,10 @@ void Mars_UpdateCD(void)
 	MARS_SYS_COMM0 = 0x0600;
 	while (MARS_SYS_COMM0);
 	mars_cd_ok = MARS_SYS_COMM2;
+#ifdef CARTSD
+	mars_sd_diag[0] = *(volatile int *)&MARS_SYS_COMM8;   /* the SD card probe's raw words (src-md/sd_fs.c) */
+	mars_sd_diag[1] = *(volatile int *)&MARS_SYS_COMM12;
+#endif
 	mars_num_cd_tracks = (mars_cd_ok >> 2) & 63;
 	mars_cd_ok = mars_cd_ok & 0x3;
 }

@@ -1592,6 +1592,8 @@ read_cdstate:
 | CARTSD (build.sh CARTSD=1): the first state request looks for the SD card's folder (sd_fs.c sd_probe, the SH2s
 | parked meanwhile); found, sd_ok = 2 goes into the state, so the SH2s send their file requests (scd_fs.c)
         jsr     sd_probe
+        move.l  sd_diagw,0xA15128   /* the probe's raw words -> COMM8, COMM12 (marshw.c Mars_UpdateCD keeps them) */
+        move.l  sd_diagw+4,0xA1512C
 .endif
         tst.w   megasd_num_cdtracks
         beq     9f                  /* no MD+ tracks */

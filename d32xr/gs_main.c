@@ -109,7 +109,14 @@ void GS_Start(void)
     DoubleBufferSetup();
 
     if (gs_menu->numitems == 0)
+#ifdef CARTSD
+    {   /* CARTSD: the SD card probe's raw words - SYSSTAT FIFOSTAT / FINFO or TIMER, RV:status (src-md/sd_fs.c) */
+        extern int mars_sd_diag[2];
+        I_Error("SD %08x %08x", mars_sd_diag[0], mars_sd_diag[1]);
+    }
+#else
         I_Error("No playable WADs found on the CD");
+#endif
 
     S_StartSound(NULL, sfx_swtchn);
 }

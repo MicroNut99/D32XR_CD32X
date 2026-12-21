@@ -34,6 +34,7 @@ typedef volatile uint16_t vu16;
 
 #define ED_DATA   (*(vu8  *)0xA130D1)
 #define ED_FSTAT  (*(vu16 *)0xA130D2)
+#define ED_SYS    (*(vu16 *)0xA130D4)
 #define ED_TIMER  (*(vu16 *)0xA130D6)
 
 /* RV with the 68000's interrupts off, and the status register put back after (move.b, never clr.b) */
@@ -58,6 +59,7 @@ void sd_diag(uint16_t c)
 extern void sd_park(void);              /* crt0.s: both SH2s wait in SDRAM (sh2_wait) */
 extern void sd_unpark(void);            /* crt0.s: sh2_cont */
 
+uint16_t sd_diagw[4];                   /* the probe's raw words (crt0.s read_cdstate -> COMM8, COMM12; gs_main.c shows them) */
 uint16_t sd_ok = 0;                     /* 2 when the folder was found: read_cdstate ORs it into the state */
 static int8_t sd_probed = 0;
 static char sd_names[SD_MAXFILES][SD_NAMELEN];
@@ -202,10 +204,16 @@ static int ram_probe(int32_t *size)
 {
     uint16_t sr;
     uint8_t args = 0;
-    int r = -1;
+    int r = -1, st;
     RV_ON(sr);
+    sd_diagw[0] = ED_SYS;               /* 0x55Ax: the registers answer (open bus otherwise) */
+    sd_diagw[1] = ED_FSTAT;
+    sd_diagw[2] = ED_TIMER;
+    sd_diagw[3] = (uint16_t)(*(vu8 *)0xA15107 << 8);  /* RV as the 32X has it */
     ed_flush();
-    if (ed_status() >= 0) {
+    st = ed_status();
+    sd_diagw[3] |= (uint8_t)st;         /* the status's result (0xFF: no answer) */
+    if (st >= 0) {
         ed_cmd(0xC5);                   /* DIR_LD "/": is the card mounted? (krikzz's ed_init) */
         ED_DATA = args;
         ed_str(sd_root);
@@ -216,6 +224,7 @@ static int ram_probe(int32_t *size)
         r = ed_finfo(sd_path, size);
         if (r)
             ed_flush();
+        sd_diagw[2] = (uint16_t)(0xF000 | (r & 0xFFF));   /* FINFO's result */
     }
     RV_OFF(sr);
     return r ? -1 : 0;
