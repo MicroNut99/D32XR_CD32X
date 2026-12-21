@@ -47,7 +47,11 @@
         .ascii  "                "
         .ascii  "GM DMF32XCD-00"
         .word   0x0000
+.ifdef CARTSD
+        .ascii  "J6              "      /* CARTSD: as the SD probes (V1G on the console, 21 Dec 2026: with "J6CM" + "RA" the MCU never read its FIFO) */
+.else
         .ascii  "J6CM            "
+.endif
 .ifdef ENABLE_SSF_MAPPER
         .long   0x00000000,0x004FFFFF   /* ROM start, end */
 .else
@@ -55,6 +59,9 @@
 .endif
         .long   0x00FF0000,0x00FFFFFF   /* RAM start, end */
 
+.ifdef CARTSD
+        .ascii  "            "          /* CARTSD: no save RAM declared (see the I/O field above) */
+.else
 ! 32KB of save ram on odd byte lane
         .ascii  "RA"                    /* External RAM */
         .byte   0xF8                    /* don't clear + odd bytes */
@@ -66,6 +73,7 @@
         .long   0x00200001,0x0023FFFF   /* the PRO keeps its save bank (as the EDCD launchers declare it) */
 .else
         .long   0x00200001,0x00207FFF   /* SRAM start, end */
+.endif
 .endif
 .endif
 
