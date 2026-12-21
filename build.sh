@@ -273,7 +273,7 @@ fi
 # PAIN=1: the IWAD with the Pain Elemental fits the game's 4 MB (CART=ED, the 8 / 16 MB carts) or ends below
 # the 4 MB cart's save area (CART4=1), with a 222 KB program (D32XR's code + the Pain Elemental's)
 if [ -n "${PAIN:-}" ]; then
-  PROGKB=222; [ -n "${CARTSD:-}" ] && PROGKB=226   # CARTSD: the SD card's code (src-md/sd_fs.c) - 225 KB measured with PLUTEX
+  PROGKB=222; [ -n "${CARTSD:-}" ] && PROGKB=228   # CARTSD: the SD card's code (src-md/sd_fs.c) and the FPGA sound core's (marssound.c), and the core's 1 KB window at the 4 MB's end
   LIMIT=$((0x400000 - PROGKB * 1024)); [ -n "${CART4:-}" ] && LIMIT=$((0x3F0000 - PROGKB * 1024))
   echo "==> the IWAD with the Pain Elemental's sprites, for the game's 4 MB (tools/make_pain.py, limit $LIMIT)"
   python3 "$HERE/tools/make_pain.py" iwad --iwad "$IWAD" --doom2 "$DATA/doom2.wad" --disc $(ls "$DISC"/*.WAD) \
@@ -398,9 +398,21 @@ if [ -n "${CARTSD:-}" ]; then
   SDF="$HERE/discs/$NAME/DOOM32XSD"
   rm -rf "$SDF"; mkdir -p "$SDF"
   python3 "$HERE/tools/make_sd_dir.py" "$DISC" "$SDF"
-  echo "==> the SD card (Mega EverDrive PRO; no Sega CD): copy discs/$NAME/DOOM32XSD/ to the card's root, and"
-  echo "    $NAME.32x, $NAME.cue and $NAME.bin together into one folder (MD+ plays the .cue's tracks);"
-  echo "    start $NAME.32x from the menu"
+  # fpga/doomsfx: the FPGA's sounds (SFXBANK.BIN, from this build's SOUNDS.WAD) and its core's command window - the ROM
+  # must end below cart 0x3FFC00 (the core answers reads from there on)
+  python3 "$HERE/fpga/doomsfx/tools/make_sfxbank.py" "$DISC/SOUNDS.WAD" "$SDF/SFXBANK.BIN" || { echo "*** SFXBANK.BIN failed"; exit 1; }
+  python3 - "$HERE/discs/$NAME/$NAME.32x" <<'PYEOF' || exit 1
+import sys
+d = open(sys.argv[1], 'rb').read()
+end = max((i for i in range(len(d) - 1, 0x300000, -1) if d[i]), default=0)
+if end >= 0x3FFC00:
+    sys.exit('*** the ROM ends at 0x%06X, in the FPGA sound core\'s window (0x3FFC00): it would never be read' % end)
+print('    the ROM ends at 0x%06X, below the sound core\'s window (0x3FFC00)' % end)
+PYEOF
+  [ -f "$HERE/fpga/doomsfx/quartus/mega-pro.rbf" ] && cp "$HERE/fpga/doomsfx/quartus/mega-pro.rbf" "$HERE/discs/$NAME/"
+  echo "==> the SD card (Mega EverDrive PRO): discs/$NAME/DOOM32XSD/ to the card's root (the WADs, SOUNDS.WAD,"
+  echo "    SFXBANK.BIN), and $NAME.32x with mega-pro.rbf (fpga/doomsfx) in one folder, no .cue beside it."
+  echo "    A Sega CD, if attached, plays the CD music from the disc in its drive."
   exit 0
 fi
 if [ -n "${CARTCD:-}" ]; then

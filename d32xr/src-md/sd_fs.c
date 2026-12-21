@@ -88,6 +88,7 @@ static int ram_probe(int32_t *size) SD_ATTR;
 static int ram_finfo(int32_t *size) SD_ATTR;
 static int ram_select(int reopen, int32_t pos) SD_ATTR;
 static int ram_block(uint8_t *d, uint16_t n) SD_ATTR;
+static int ram_sfxbank(void) SD_ATTR;
 
 static void put16(uint16_t v) { ED_DATA = (uint8_t)(v >> 8); ED_DATA = (uint8_t)v; }
 static void put32(uint32_t v) { put16((uint16_t)(v >> 16)); put16((uint16_t)v); }
@@ -296,6 +297,41 @@ static int ram_block(uint8_t *d, uint16_t n)
     return bad;
 }
 
+/* fpga/doomsfx (21 Dec 2026): SFXBANK.BIN copied by the MCU straight into the second PSRAM (FCI 0x800000, cart bank 16:
+   DOOM's 4 MB never maps it), where the FPGA's sound core reads it; the SH2s are parked (a copy owns the cart: the
+   SDCard-DeepStorage rules). krikzz's ed_halt_app as the DeepStorage probe: SYSSTAT 2, the go byte, then SYSSTAT's strobe
+   (55A8 then 55A0) with bit 1 (busy) clear. 0 = copied, else what failed */
+static char sd_bankfile[] = "SFXBANK.BIN";
+uint16_t sd_bank_st = 0xFFFF;           /* (for a diagnostic) */
+static int ram_sfxbank(void)
+{
+    uint16_t sr, s;
+    int32_t size = 0;
+    uint32_t n;
+    int r;
+    RV_ON(sr);
+    r = ed_finfo(sd_path, &size);
+    if (r || size <= 0) { ed_flush(); RV_OFF(sr); return r ? r : 0x100; }
+    ed_cmd(0xC9); ED_DATA = 0x01; ed_str(sd_path);     /* FOPN, FA_READ */
+    r = ed_status();
+    if (r) { ed_flush(); RV_OFF(sr); return 0x200 | r; }
+    ed_cmd(0xCB); put32(0x800000UL); put32((uint32_t)size);   /* FRD_MEM */
+    ED_SYS = 0x02;
+    ED_DATA = 0;
+    for (n = 0, r = 0x300; n < 9000000UL; n++) {
+        s = ED_SYS; if ((s & 0xFFF8) != 0x55A8) continue;
+        s = ED_SYS; if ((s & 0xFFF8) != 0x55A0) continue;
+        if (s & 0x02) continue;
+        r = 0;
+        break;
+    }
+    ed_cmd(0xCE);                       /* FCLOSE */
+    (void)ed_status();
+    ed_flush();
+    RV_OFF(sr);
+    return r;
+}
+
 /* ---- from the cart (RV = 0) ---- */
 
 /* SD_FOLDER + the name the game gives (a leading '/' and an ISO ";1" left out) into sd_path; 0 if too long */
@@ -330,6 +366,11 @@ uint16_t sd_probe(void)
     DIAG(0x0E0E);                       /* magenta: both SH2s parked */
     if (ram_probe(&size) == 0 && size > 0)
         sd_ok = 2;
+    if (sd_ok) {                        /* the FPGA's sounds (fpga/doomsfx): harmless without its core */
+        sd_make_path(sd_bankfile);
+        sd_bank_st = (uint16_t)ram_sfxbank();
+        sd_open_now = -1;
+    }
     DIAG(sd_ok ? 0x0EE0 : 0x000E);      /* cyan: DIR.BIN found / red: not found */
     sd_unpark();
     DIAG(sd_ok ? 0x00E0 : 0x0006);      /* green: the SH2s running again (dark red: without the card) */

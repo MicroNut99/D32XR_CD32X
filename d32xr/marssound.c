@@ -4,6 +4,9 @@
 #include "mars_ringbuf.h"
 #endif
 #include "sounds.h"
+#ifdef CARTSD
+#include "r_local.h"
+#endif
 
 #define MAX_SAMPLES        316		// 70Hz
 //#define MAX_SAMPLES      440		// 50Hz
@@ -68,10 +71,95 @@ static void S_CDPlayStarted(int track, int looping)
 #define S_WAV_FORMAT_IMA_ADPCM   0x11
 #define S_WAV_FORMAT_EXTENSIBLE  0xfffe
 
+#ifdef CARTSD
+/* CARTSD + fpga/doomsfx (21 Dec 2026): the sound effects from the Mega EverDrive PRO's FPGA, Sega CD or not (the owner:
+   the Sega CD only for the CD music). The core (fpga/doomsfx/model/doomsfx.h) takes the Sega CD driver's six sources as
+   its six voices and SOUNDS.WAD's lump numbers as its bank ids (SFXBANK.BIN, copied into the cart at the start by the
+   68000: src-md/sd_fs.c ram_sfxbank). Its commands are reads of cart 0x3FFC00 + 2b; its status words at 0x3FFE00. On top
+   of the Sega CD's sounds: true stereo, far sounds muffled, the pitch varied a little, the room's echo. */
+#define FX_CART(o)  (*(volatile uint16_t *)(0x22000000 + (o)))
+static VINT fx_avail = 0;
+static uint16_t fx_pitch[SFXCHANNELS];
+static int fx_room = -1, fx_mix = -1;
+static void fx_b(int b) { (void)FX_CART(0x3FFC00 + 2 * b); }
+static int fx_probe(void) { return FX_CART(0x3FFE00) == 0x5346 && FX_CART(0x3FFE02) == 2; }
+static void fx_lr(int sep, int vol, int *l, int *r)
+{
+	int v = vol >> 1;                       /* 0-255 -> 0-127 */
+	if (sep >= 255) { *l = *r = v; return; }
+	*l = (v * (2 * (256 - sep) > 256 ? 256 : 2 * (256 - sep))) >> 8;
+	*r = (v * (2 * sep > 256 ? 256 : 2 * sep)) >> 8;
+}
+static int fx_muffle(int vol) { return vol >= 160 ? 0 : (160 - vol) >> 1; }
+static void fx_play(int src, int id, int sep, int vol, int freq)
+{
+	int l, r, v = src - 1, p;
+	if (v < 0 || v >= SFXCHANNELS || id <= 0 || id > 127) return;
+	p = freq ? (freq * 1024) / 11025 : 1024;
+	if (p < 1) p = 1; if (p > 16383) p = 16383;
+	fx_pitch[v] = (uint16_t)p;
+	fx_lr(sep, vol, &l, &r);
+	fx_b(0x80 | v); fx_b(id); fx_b(l); fx_b(r); fx_b(p >> 7); fx_b(p & 127); fx_b(fx_muffle(vol)); fx_b(48);
+}
+static void fx_update(int src, int sep, int vol)
+{
+	int l, r, v = src - 1, p;
+	if (v < 0 || v >= SFXCHANNELS) return;
+	p = fx_pitch[v];
+	fx_lr(sep, vol, &l, &r);
+	fx_b(0x90 | v); fx_b(l); fx_b(r); fx_b(p >> 7); fx_b(p & 127); fx_b(fx_muffle(vol)); fx_b(48);
+}
+static int fx_status(void) { return FX_CART(0x3FFE04); }
+static void fx_alloff(void) { fx_b(0xC0); }
+/* the room: a sky overhead - a long faint echo; indoors - the taller and the more walls, the bigger and the louder */
+static void fx_room_update(void)
+{
+	player_t *pl = &players[consoleplayer];
+	sector_t *sec;
+	int size, mix;
+	if (!pl->mo || !pl->mo->subsector) return;
+	sec = SSEC_SECTOR(pl->mo->subsector);
+	if (sec->ceilingpic == (uint8_t)-1) { size = 127; mix = 24; }
+	else {
+		int h = (sec->ceilingheight - sec->floorheight) >> FRACBITS;
+		size = (h >> 2) + sec->linecount * 2;
+		if (size > 127) size = 127; if (size < 0) size = 0;
+		mix = 16 + size / 3;
+	}
+	if (size == fx_room && mix == fx_mix) return;
+	fx_room = size; fx_mix = mix;
+	fx_b(0xB0); fx_b(size); fx_b(mix);
+}
+/* the pitch varied a little (PC DOOM 1.1's habit), but not for the item and switch sounds */
+static int fx_vary(int sound_id, int freq)
+{
+	static uint32_t seed = 0x1234567;
+	if (!fx_avail || freq) return freq;
+	switch (sound_id) {
+	case sfx_itemup: case sfx_wpnup: case sfx_getpow: case sfx_swtchn: case sfx_swtchx:
+		return freq;
+	}
+	seed = seed * 1103515245u + 12345u;
+	return 11025 + (int)((seed >> 16) % 1325) - 662;          /* +-6 % */
+}
+#define MCD_PLAY(src, id, sep, vol, freq) do { if (fx_avail) fx_play(src, id, sep, vol, freq); else Mars_MCDPlaySfx(src, id, sep, vol, freq); } while (0)
+#define MCD_UPDATE(src, sep, vol, freq) do { if (fx_avail) fx_update(src, sep, vol); else Mars_MCDUpdateSfx(src, sep, vol, freq); } while (0)
+#define MCD_FLUSH() do { if (!fx_avail) Mars_MCDFlushSfx(); } while (0)
+#define MCD_CLEAR() do { if (fx_avail) fx_alloff(); else Mars_MCDClearSfx(); } while (0)
+#define MCD_STATUS() (fx_avail ? fx_status() : Mars_MCDGetSfxPlaybackStatus())
+#else
+#define MCD_PLAY Mars_MCDPlaySfx
+#define MCD_UPDATE Mars_MCDUpdateSfx
+#define MCD_FLUSH Mars_MCDFlushSfx
+#define MCD_CLEAR Mars_MCDClearSfx
+#define MCD_STATUS Mars_MCDGetSfxPlaybackStatus
+#define fx_avail 0
+#endif
+
 #define S_SEP_VOL_TO_MCD(sep,vol) do { if ((sep) > 254) (sep) = 254; (vol) <<= 2; /* 64 -> 256 max */ if ((vol) > 255) (vol) = 255; } while (0)
 
 #ifdef DISABLE_DMA_SOUND
-#define S_USE_MEGACD_DRV() (mcd_avail)
+#define S_USE_MEGACD_DRV() (mcd_avail || fx_avail)
 #else
 #define S_USE_MEGACD_DRV() (mcd_avail && (cdsfx || sfxdriver == sfxdriver_auto || sfxdriver == sfxdriver_mcd))
 #endif
@@ -163,6 +251,10 @@ void S_Init(void)
 
 	// check if CD is available, reset the driver option if not
 	mcd_avail = S_CDAvailable() & 0x1;
+#ifdef CARTSD
+	fx_avail = fx_probe();
+	if (fx_avail) fx_alloff();
+#endif
 	if (!mcd_avail)
 		sfxdriver = sfxdriver_auto;
 	else
@@ -236,7 +328,8 @@ void S_Init(void)
 				sfxol[i*2+1] = li[i].size;
 			}
 
-			Mars_MCDLoadSfxFileOfs(1, numsfx, SOUNDS_PWAD_NAME, sfxol);
+			if (!fx_avail)          /* (the FPGA's bank is in the cart already: SFXBANK.BIN, the 68000's start) */
+				Mars_MCDLoadSfxFileOfs(1, numsfx, SOUNDS_PWAD_NAME, sfxol);
 		}
 	}
 
@@ -321,8 +414,8 @@ void S_Clear (void)
 	if (S_USE_MEGACD_DRV())
 	{
 		D_memset(sfxchannels, 0, sizeof(*sfxchannels) * SFXCHANNELS);
-		Mars_MCDClearSfx();
-		Mars_MCDFlushSfx();
+		MCD_CLEAR();
+		MCD_FLUSH();
 		return;
 	}
 
@@ -606,6 +699,10 @@ static void S_StartSoundEx(mobj_t *mobj, int sound_id, getsoundpos_t getpos, fix
 	if (sfx->lump <= 0)
 		return;
 
+#ifdef CARTSD
+	freq = fx_vary(sound_id, freq);
+#endif
+
 	// HACK: boost volume for item pickups
 	if (sound_id == sfx_itemup)
 		vol <<= 1;
@@ -633,9 +730,9 @@ static void S_StartSoundEx(mobj_t *mobj, int sound_id, getsoundpos_t getpos, fix
 
 		// pass appropriate sound id depending on whether it was loaded from the CD or not
 		if (cdsfx)
-			Mars_MCDPlaySfx((ch - sfxchannels) + 1, sfx->lump, sep, vol, freq);
+			MCD_PLAY((ch - sfxchannels) + 1, sfx->lump, sep, vol, freq);
 		else
-			Mars_MCDPlaySfx((ch - sfxchannels) + 1, sound_id, sep, vol, freq);
+			MCD_PLAY((ch - sfxchannels) + 1, sound_id, sep, vol, freq);
 		return;
 	}
 
@@ -710,7 +807,7 @@ int S_PreUpdateSounds(void)
 		int status, bit;
 
 		bit = 1;
-		status = Mars_MCDGetSfxPlaybackStatus();
+		status = MCD_STATUS();
 		for (ch = sfxchannels, i = 0; i < SFXCHANNELS; i++, ch++, bit <<= 1)
 		{
 			if (!ch->data)
@@ -764,6 +861,9 @@ void S_UpdateSounds(void)
 
 		// spatalize
 		S_SpatializeAll();
+#ifdef CARTSD
+		if (fx_avail) fx_room_update();
+#endif
 
 		for (ch = sfxchannels, i = 0; i < SFXCHANNELS; i++, ch++)
 		{
@@ -776,10 +876,10 @@ void S_UpdateSounds(void)
 			vol = ch->volume;
 			S_SEP_VOL_TO_MCD(sep, vol);
 
-			Mars_MCDUpdateSfx(i + 1, sep, vol, 0);
+			MCD_UPDATE(i + 1, sep, vol, 0);
 		}
 
-		Mars_MCDFlushSfx();
+		MCD_FLUSH();
 	}
 }
 
