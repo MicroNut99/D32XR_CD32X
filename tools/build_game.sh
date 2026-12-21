@@ -103,4 +103,18 @@ env $OPTS "$@" \
   ${CARTCD_ED:+"MAPPER=SEGA SSF"} > build.log 2>&1 \
   || { grep -n -i -B2 -A2 " error\|undefined ref" build.log | head -40; echo "*** game build failed (build/d32xr/build.log)"; exit 1; }
 cp D32XR.32x "$OUT"
+# CARTSD: the header's ROM end below fpga/doomsfx's window (romheaderfix wrote the file's size): the 32X's boot ROM reads
+# the cart up to it (PC 0x27C); the sum again over what it covers
+if [ -n "${CARTSD:-}" ]; then
+  python3 - "$OUT" <<'PYEOF'
+import struct, sys
+p = sys.argv[1]; d = bytearray(open(p, 'rb').read())
+end = 0x3FFBFF
+d[0x1A4:0x1A8] = struct.pack('>I', end)
+s = sum(struct.unpack('>%dH' % ((end + 1 - 0x200) // 2), bytes(d[0x200:end + 1]))) & 0xFFFF
+d[0x18E:0x190] = struct.pack('>H', s)
+open(p, 'wb').write(d)
+print('CARTSD: header ROM end 0x%06X, sum %04X' % (end, s))
+PYEOF
+fi
 echo "game: $OUT ($(stat -c %s "$OUT") bytes)"

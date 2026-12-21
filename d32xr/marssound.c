@@ -120,9 +120,16 @@ static void fx_room_update(void)
 {
 	player_t *pl = &players[consoleplayer];
 	sector_t *sec;
+	subsector_t *ss;
 	int size, mix;
-	if (!pl->mo || !pl->mo->subsector) return;
-	sec = SSEC_SECTOR(pl->mo->subsector);
+	/* (V5 on the console: this locked the game before SELECT GAME - a player's mobj from no level yet, read through;
+	   ares reads any address. Now only a subsector of the level loaded, and its sector within the level's) */
+	if (!playeringame[consoleplayer] || !pl->mo || !subsectors || !sectors || numsubsectors <= 0) return;
+	if ((uintptr_t)pl->mo < 0x06000000 || (uintptr_t)pl->mo >= 0x06040000) return;
+	ss = pl->mo->subsector;
+	if (ss < subsectors || ss >= subsectors + numsubsectors) return;
+	if (ss->sector < 0 || ss->sector >= numsectors) return;
+	sec = SSEC_SECTOR(ss);
 	if (sec->ceilingpic == (uint8_t)-1) { size = 127; mix = 24; }
 	else {
 		int h = (sec->ceilingheight - sec->floorheight) >> FRACBITS;
