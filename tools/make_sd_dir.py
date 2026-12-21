@@ -5,13 +5,12 @@ Copies the disc's WADs (the files of its root, no folders) into <out folder> and
 listing the game's WAD menu reads (src-md/sd_fs.c sd_dir), in the Sega CD's ReadDir form - per file its name,
 a 0 byte, its size (4 bytes, big-endian), its flags (1 byte: 0, a file).
 
-Left out: SOUNDS.WAD (Fusion's sound effects in the Sega CD's own format; with no Sega CD the game plays the
-IWAD's through the 32X's PWM) and the folders (VIDEO/: the FMV intro streams through the Sega CD; the SIGIL
+SOUNDS.WAD is copied too (Fusion's sound effects, for the Sega CD's PCM chip when one is attached). Left out: the folders (VIDEO/: the FMV intro streams through the Sega CD; the SIGIL
 music folders: Fusion's streamed PCM, played by the Sega CD).
 """
 import os, shutil, struct, sys
 
-LEAVE_OUT = {'SOUNDS.WAD', 'DIR.BIN'}
+LEAVE_OUT = {'DIR.BIN'}
 
 def main():
     src, out = sys.argv[1], sys.argv[2]

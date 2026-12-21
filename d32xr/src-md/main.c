@@ -33,10 +33,11 @@ int main(void)
     { extern void sd_diag(uint16_t c); sd_diag(0x0E00); }   /* blue: the 68000's main() */
 #endif
 #ifdef CARTSD
-    /* CARTSD (build.sh CARTSD=1): no Sega CD, even if one is attached - the files come from the EverDrive's SD
-       card (sd_fs.c), the music from MD+ (megasd.c), the effects from the 32X's PWM.  With MD+ on, the Sega CD's
-       start would put MD+ in its Mega-CD mode (CD32X BootCamp docs/14). */
-    cd_ok = 0;
+    /* CARTSD (build.sh CARTSD=1): the files come from the EverDrive's SD card (sd_fs.c, scd_fs.c); a Sega CD, when
+       one is attached, is started for its audio only - the CD audio of the disc in its drive and Fusion's effects
+       (SOUNDS.WAD, from the SD card) on its PCM chip.  No MD+: with MD+ on (a .cue beside the ROM) the EverDrive's
+       MCU stops answering the SD card's commands (V1F-V2D, tools/mdprobe, 21 Dec 2026). */
+    cd_ok = InitCD();
 #else
     cd_ok = InitCD();
 #endif

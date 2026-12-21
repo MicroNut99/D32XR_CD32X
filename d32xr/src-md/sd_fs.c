@@ -359,18 +359,8 @@ int32_t sd_open(const char *name)
     }
     if (sd_count >= SD_MAXFILES)
         return -1;
-    /* not SOUNDS.WAD: Fusion's effects are in the Sega CD's own format */
-    {
-        static const char snd[] = "SOUNDS.WAD";
-        for (j = 0; snd[j]; j++) {
-            char a = name[j];
-            if (a >= 'a' && a <= 'z') a -= 32;
-            if (a != snd[j])
-                break;
-        }
-        if (!snd[j] && (!name[j] || name[j] == ';'))
-            return -1;
-    }
+    /* SOUNDS.WAD is read too (21 Dec 2026, the owner: the Sega CD for its audio): with a Sega CD attached the game loads
+       Fusion's effects into its PCM chip, as the 32X+CD build does */
     /* not the FMV (VIDEO/IDLOGO.ROQ): it streams through the Sega CD (scd_roq.c), so the intro is left out */
     for (j = 0; name[j]; j++)
         ;

@@ -133,7 +133,7 @@ into the cart again.
 | 4. DOOM for the EverDrive | Mega EverDrive PRO (cartridge boot) | `CART=ED EDCD=1 NOPRELOAD=1 LOADER_CHECK=1 EDCD_VER=4 PAIN=1 ./build.sh 2>&1 \| tee build_log.txt` | `discs/D32XR_CD32X_R2_EDCD_DOOM_NP_V4_PAIN/` + `cd32x/subcpu/EDCD_DOOM_NP_V4_PAIN.32X` (the Pain Elemental) |
 | 4b. DOOM for the EverDrive, 16 MB (preload) | Mega EverDrive PRO (cartridge boot) | `CART=ED EDCD=1 LOADER_CHECK=1 EDCD_VER=4 PAIN=1 ./build.sh 2>&1 \| tee build_log.txt` | `discs/D32XR_CD32X_R2_EDCD_DOOM_V4_PAIN/` + `cd32x/subcpu/EDCD_DOOM_V4_PAIN.32X` (the Pain Elemental; SOUNDS, DOOM, DOOM II, RESURRECTION copied into the EverDrive's memory) |
 | 5. DOOM 32X+CD (cartridge + disc) | a flash cart with the 32X game (Mega EverDrive X3 / X5 / X7 / PRO) + the disc in the Sega CD | `CARTCD=1 PAIN=1 DISC_NAME=DOOM32XCD_V1 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32XCD_V1/`: `DOOM32XCD_V1.32x` (the cartridge ROM, for the SD card) + `DOOM32XCD_V1.cue` / `.bin` |
-| 6. DOOM from the SD card (no Sega CD) | Mega EverDrive PRO + 32X, nothing else | `CARTSD=1 PAIN=1 DISC_NAME=DOOM32XSD_V1 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32XSD_V1/`: `DOOM32XSD_V1.32x` + `.cue` / `.bin` (MD+) + `DOOM32XSD/` (the WADs) - section "CARTSD" |
+| 6. DOOM from the SD card | Mega EverDrive PRO + 32X (+ a Sega CD for the CD audio and effects) | `CARTSD=1 PAIN=1 PLUTEX=1 DISC_NAME=DOOM32XSD_V4 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32XSD_V4/`: `DOOM32XSD_V4.32x` + `DOOM32XSD/` (the WADs, SOUNDS.WAD) - section "CARTSD" |
 
 **With Plutonia's own walls, floors and skies** (`PLUTEX=1`, section "Plutonia's own walls, floors and
 skies"; the same versions with `PLUTEX=1` added and a new name):
@@ -571,54 +571,56 @@ EverDrive's PSRAM), so the game can write its own image while it runs.
 - The builds without `PLUTEX=1` are byte for byte the same as before (game programs and PLUTONIA.WAD
   compared).
 
-## CARTSD: DOOM from the EverDrive's SD card, no Sega CD (`CARTSD=1`, branch `sdcard`, 21 Dec 2026)
+## CARTSD: DOOM from the EverDrive's SD card, the Sega CD for its audio (`CARTSD=1`, branch `sdcard`, 21 Dec 2026)
 
-**Built and run in ares (21 Dec 2026, `DOOM32XSD_V1`); not run on the console yet.** In ares (a folder as the SD card,
-`ARES_EDIO_SD`): the WAD menu from the card (DOOM, DOOM II, RESURRECTION, TNT MINI), DOOM's title, credits and demos,
-a new game started on E1M1 and played, the melt clean. **Silent**: Fusion's IWAD has no sound effects of its own (they
-are all in SOUNDS.WAD, in the Sega CD's format). **The music, MD+**: with ares_android's branch `mdp-megasd` (its MD+
-model answers D32XR's MegaSD ID and track count, `GET_SERIAL` / `GET_NUMTRKS`) the game finds MD+ and asks for the
-IDKFA disc's tracks (in one run: 1 at the game select - the data track, nothing played -, 24 once at the title, 6 repeated, 2 repeated at E1M1).
+**What it is now (V4):** the 32X cartridge (D32XR's own build, `CARTCD=1`) on the Mega EverDrive PRO, every WAD read from
+the SD card's `DOOM32XSD/` folder (the deep-storage idea, MicroNut99/SDCard-DeepStorage), and a Sega CD - when one is
+attached - started for its audio only: the CD audio of the disc in its drive (the IDKFA disc's track numbers) and Fusion's
+sound effects on its PCM chip (`SOUNDS.WAD`, also from the SD card). With no Sega CD it runs silent. Built with
+`CARTSD=1 PAIN=1 PLUTEX=1`: DOOM, DOOM II, PLUTONIA (its own walls), RESURRECTION, TNT MINI, the Pain Elemental.
 
-Found on the way (both fixed): the 32X's frame buffer drops a 0 byte the 68000 writes as a byte (the WAD list came out
-empty: `sd_fs.c` writes words); with no Sega CD the melt keeps its columns in the 68000's `aux_store`, where the WAD's
-directory was cached (`Map E1M1 not found!`: `w_wad.c` reads the directory again instead). Work RAM: `sd_fs.c` keeps only
-what runs with RV = 1 in RAM (`noinline`: an inlined copy ran from the cart), and the Sega CD's PCM code stays in the
-cart in this build - the 68000's stack keeps 2.8 KB (3.3 KB before).
+**MD+ was dropped (owner, 21 Dec 2026).** With a `.cue` beside the ROM the EverDrive turns MD+ on, and the MCU then
+answers MD+ only: the SD card's commands go unanswered (console, V1F-V2D: the commands sit in the FIFO, never read). MD+ has
+no file commands (console, `tools/mdprobe` V1: only 0x10, 0x16, 0x27 answer; 0x17-0x3B, 0x82, 0x87 change nothing), and a
+game cannot turn MD+ on itself (V2, MDSWITCH: the cart's config bit takes - the registers appear - but the MCU never runs
+the commands). So there is no `.cue` beside `DOOM32XSD_<v>.32x`: a `.cue` there stops the game reading the card.
 
-Version 5's cartridge (D32XR's own 32X build, `CARTCD=1`) with no Sega CD at all:
+On the console (21 Dec 2026): V1-V1F stopped at the SD card probe - the ROM header's `RA` (save RAM) entry and/or the I/O
+field `J6CM`: with the header as the SD probes' (`J6`, no save RAM entry; `crt0.s` under CARTSD) V1G / V1H / V2 boot,
+list the WADs and play. V3 added PLUTONIA (PLUTEX). With no save RAM declared, the EverDrive does not keep bank 31 on the
+card: **the saves are not kept over a power-off yet**.
+
+In ares (V4, the cartridge + a disc + the EverDrive with `ARES_EDIO_SD`): the menu from the card, DOOM started, the
+effects heard (the menu's and a pistol shot, through the Sega CD's PCM). V3: PLUTONIA's MAP01 with its own walls.
 
 | | Version 5 (`CARTCD=1`) | `CARTSD=1` |
 |---|---|---|
-| Hardware | 32X + Sega CD + flash cart | **32X + Mega EverDrive PRO** |
+| Hardware | 32X + Sega CD + flash cart | **32X + Mega EverDrive PRO**, a Sega CD for the audio |
 | The WADs | the disc's data track | the SD card's `DOOM32XSD/` folder, read by the 68000 through the EverDrive's MCU (`src-md/sd_fs.c`) |
-| Music | the disc's CD audio | **MD+**: the same `.cue` / `.bin` beside the `.32x` (the EverDrive's OS turns MD+ on; D32XR's `megasd.c` plays it). The option starts on CD |
-| Sound effects | the Sega CD's PCM chip (SOUNDS.WAD) | the 32X's PWM, from the IWAD's sounds |
-| FMV intro | yes | **left out** (it streams through the Sega CD) |
-| FM music of a disc WAD | yes | **none** (no Word RAM to keep it in): use the CD option (MD+) |
-| Saves | the EverDrive's save bank | the same |
+| Music | the disc's CD audio | the same, from the disc in the Sega CD (none without one) |
+| Sound effects | the Sega CD's PCM chip (SOUNDS.WAD) | the same, SOUNDS.WAD from the card (none without a Sega CD) |
+| FMV intro | yes | **left out** (it streams from the disc) |
+| Saves | the EverDrive's save bank | in bank 31, but not kept by the EverDrive (no save RAM in the header) |
+| Wall textures in 16 colours | 35 | 36 (SKINCUT: the SD code's 3 KB; build.sh `PROGKB`) |
 
 How the files are read: the game's file requests (`crt0.s` open / read / seek / directory) go to `sd_fs.c` instead of the
 Sega CD's Sub-CPU (`scd_fs.c`, `scd.c`). It opens the file by name on the card (`/DOOM32XSD/<name>`) and reads it 512 bytes
-at a time through the MCU's FIFO (`CMD_F_FRD`) straight into the 32X's frame buffer, as the CD's reads did. Measured on the
-console by MicroNut99/SDCard-DeepStorage: 156-157 KB/s, the data right - a 1x CD's speed with no seeking. The rules
-from there: every MCU access with RV = 1, from work RAM (`.data`), the 68000's interrupts off; both SH2s parked in SDRAM
-meanwhile (D32XR's own `sh2_wait` / `sh2_cont`, as its save RAM code: `crt0.s sd_park / sd_unpark`); every wait has a
-time limit. The first state request (`read_cdstate`) looks for `/DOOM32XSD/DIR.BIN` (`sd_probe`); found, the state says
-"files available" (`sd_ok`, bit 1) and the WAD menu lists `DIR.BIN` (`tools/make_sd_dir.py`). `main.c` never starts a
-Sega CD in this build (with MD+ on, its start would put MD+ in its Mega-CD mode: CD32X BootCamp docs/14), and every
-wait on the Sub-CPU's ports returns at once (`scd.c`, `scd_pcm.c`).
+at a time through the MCU's FIFO (`CMD_F_FRD`) straight into the 32X's frame buffer, as the CD's reads did. The rules: every
+MCU access with RV = 1, from work RAM (`.data`), the 68000's interrupts off; both SH2s parked in SDRAM meanwhile (D32XR's
+own `sh2_wait` / `sh2_cont`: `crt0.s sd_park / sd_unpark`); every wait has a time limit; the status is tried up to four
+times (0xA5 or 0x5A). The first state request (`read_cdstate`) looks for `/DOOM32XSD/DIR.BIN` (`sd_probe`); found, the
+state says "files available" (`sd_ok`, bit 1) and the WAD menu lists `DIR.BIN` (`tools/make_sd_dir.py`). `CARTSD_DIAG=1`:
+the backdrop's colour at each step and the probe's raw words on the "no WADs" screen (`SD xxxxxxxx xxxxxxxx`).
 
 The SD card:
 ```
-/DOOM32XSD/            <- discs/<name>/DOOM32XSD/ (DIR.BIN + the WADs; the folder name is fixed)
-<any folder>/<name>.32x, <name>.cue, <name>.bin   <- start <name>.32x from the menu
+/DOOM32XSD/   <- discs/<name>/DOOM32XSD/ (DIR.BIN, the WADs, SOUNDS.WAD; the folder name is fixed)
+              + DOOM32XSD_<v>.32x (anywhere, no .cue beside it)
 ```
+The Sega CD's drive: the IDKFA disc (or the build's own `discs/<name>/<name>.cue` / `.bin`, the same track numbers).
 
-Open: whether Fusion's IWAD has PWM sounds of its own (SOUNDS.WAD is left off the card: its sounds are in the Sega CD's
-format) - if not, the game is silent but for the music, and the sounds need converting into the IWAD; the Pain
-Elemental's three sounds are only in SOUNDS.WAD. Next after a run: the WADs copied into the PSRAM by the MCU's bulk copy
-(~5 MB/s) at the game select, and the FMV from there.
+Next: the saves kept (a file on the card through the MCU, or bank 31 another way); the WADs copied into the PSRAM by the
+MCU's bulk copy (~5 MB/s) at the game select - the fast level loading.
 
 ## The cart
 

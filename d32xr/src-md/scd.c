@@ -39,7 +39,7 @@ extern void scd_init_pcm(void);
 extern void bump_fm(void);
 extern int mystrlen(const char* string);
 #ifdef CARTSD
-/* CARTSD (build.sh CARTSD=1): no Sega CD is started (main.c), so cd_ok is 0 and nothing may wait on the Sub-CPU's
+/* CARTSD (build.sh CARTSD=1): with no Sega CD attached cd_ok is 0 and nothing may wait on the Sub-CPU's
    ports - with no Sega CD they never answer.  The files come from the EverDrive's SD card (sd_fs.c). */
 extern uint16_t cd_ok, sd_ok;
 extern int64_t sd_dir(char *buf);
