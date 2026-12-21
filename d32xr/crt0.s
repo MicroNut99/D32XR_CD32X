@@ -55,7 +55,12 @@
 .ifdef ENABLE_SSF_MAPPER
         .long   0x00000000,0x004FFFFF   /* ROM start, end */
 .else
+.ifdef CARTSD
+        .long   0x00000000,0x003FFBFF   /* ROM start, end: CARTSD - the 32X's boot ROM reads up to here (its sum, PC 0x27C):
+                                           not into fpga/doomsfx's window at 0x3FFC00 (V5 on the console: a squeak) */
+.else
         .long   0x00000000,0x003FFFFF   /* ROM start, end */
+.endif
 .endif
         .long   0x00FF0000,0x00FFFFFF   /* RAM start, end */
 

@@ -109,7 +109,11 @@ static void fx_update(int src, int sep, int vol)
 	fx_lr(sep, vol, &l, &r);
 	fx_b(0x90 | v); fx_b(l); fx_b(r); fx_b(p >> 7); fx_b(p & 127); fx_b(fx_muffle(vol)); fx_b(48);
 }
+#ifdef FXDIAG_NOSTATUS
+static int fx_status(void) { return 0; }
+#else
 static int fx_status(void) { return FX_CART(0x3FFE04); }
+#endif
 static void fx_alloff(void) { fx_b(0xC0); }
 /* the room: a sky overhead - a long faint echo; indoors - the taller and the more walls, the bigger and the louder */
 static void fx_room_update(void)
@@ -253,6 +257,9 @@ void S_Init(void)
 	mcd_avail = S_CDAvailable() & 0x1;
 #ifdef CARTSD
 	fx_avail = fx_probe();
+#ifdef FXDIAG_PROBEONLY             /* (V5 locked on the console with the core: which part?) the core's status read, nothing else */
+	fx_avail = 0;
+#endif
 	if (fx_avail) fx_alloff();
 #endif
 	if (!mcd_avail)
@@ -862,7 +869,9 @@ void S_UpdateSounds(void)
 		// spatalize
 		S_SpatializeAll();
 #ifdef CARTSD
+#ifndef FXDIAG_NOROOM
 		if (fx_avail) fx_room_update();
+#endif
 #endif
 
 		for (ch = sfxchannels, i = 0; i < SFXCHANNELS; i++, ch++)

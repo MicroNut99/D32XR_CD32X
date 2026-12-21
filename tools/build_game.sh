@@ -50,6 +50,8 @@ if [ -n "${CARTSD:-}" ]; then
   sed -i '1i #define CARTSD 1' "$B/src-md/sd_fs.c" "$B/src-md/scd.c" "$B/src-md/scd_fs.c" "$B/src-md/scd_pcm.c" \
                                "$B/src-md/vgm.c" "$B/src-md/main.c" "$B/marssave.c" "$B/w_wad.c" "$B/marshw.c" "$B/gs_main.c" "$B/marssound.c"
   sed -i '1i .equ CARTSD, 1' "$B/src-md/crt0.s" "$B/crt0.s"
+  # FXDIAG="PROBEONLY NOROOM NOSTATUS" (any of them): the FPGA sound path in parts, for a console that locks (V5)
+  for f in ${FXDIAG:-}; do sed -i "1i #define FXDIAG_$f 1" "$B/marssound.c"; done
   # CARTSD_DIAG=1: the Genesis backdrop colour at each step (sd_fs.c sd_probe, main.c) - for a console that stops
   [ -n "${CARTSD_DIAG:-}" ] && sed -i '1i #define CARTSD_DIAG 1' "$B/src-md/sd_fs.c" "$B/src-md/main.c"
 fi
