@@ -211,7 +211,10 @@ static void cmd_find(void)
         r = try_path(folder, name, &size);
         if (!r) which = 1;
     }
-    if (!which) { r = try_path("/DOOM32XSD/", name, &size); if (!r) which = 2; }
+    (void)ed_flush();                                          /* (kit 2b: what cmd_init left; 0x0B was skipped) */
+    if (!which) { r = try_path("/DOOM32XSD/", name, &size); COMMW(6) = r; if (!r) which = 2; }
+    if (!which) { (void)ed_flush(); r = try_path("/SFXKIT2/", name, &size); COMMW(12) = r; if (!r) which = 4; }
+    if (!which) (void)ed_flush();
     if (!which) { r = try_path("/", name, &size); if (!r) which = 3; }
     if (!which) (void)ed_flush();
     RV_OFF();

@@ -313,7 +313,7 @@ int main(void)
     MARS_VDP_DISPMODE = MARS_224_LINES | MARS_VDP_MODE_256;
     palette();
     for (int i = 0; i < 2; i++) { line_table(); clear(); flip(); }
-    put(0, C_YELLOW, "DOOM SFX TEST - KIT 2 (THE SOUND CORE)");
+    put(0, C_YELLOW, "DOOM SFX TEST - KIT 2B (THE SOUND CORE)");
     JOB->armed = 0; COMM_W(14) = 0; COMM_W(12) = 0;
     {
         Ln l; z_(&l); s_(&l, "1 CORE "); h_(&l, ST(0), 4); s_(&l, " KIT "); h_(&l, ST(1), 4);
@@ -322,12 +322,19 @@ int main(void)
     md(0x0600, 0x8000, 0, 0);
     md(0x0601, 1, 0, 0);
     md(0x0A00, 0, 0, 0);                            /* the MCU, the card */
-    md(0x0C00, 0, 0, 0);                            /* SFXBANK.BIN: /DOOM32XSD/ or / */
+    md(0x0B00, 0, 0, 0);                            /* the ROM's path (and a flush after it, as the probe) */
+    COMM_W(6) = 0xEEEE; COMM_W(12) = 0xEEEE;
+    md(0x0C00, 0, 0, 0);                            /* SFXBANK.BIN: /DOOM32XSD/, /SFXKIT2/ or / */
     {
-        const uint16_t which = (uint16_t)COMM_W(2), r = (uint16_t)COMM_W(4);
+        const uint16_t which = (uint16_t)COMM_W(2), r = (uint16_t)COMM_W(4), r1 = (uint16_t)COMM_W(6), r2 = (uint16_t)COMM_W(12);
         const uint32_t size = (uint32_t)COMM_L(8);
         Ln l; z_(&l); s_(&l, "2 SFXBANK.BIN ");
-        if (!which) { s_(&l, "NOT FOUND "); h_(&l, r, 4); put(2, C_RED, l.b); show(); for (;;) { } }
+        if (!which) {
+            s_(&l, "NOT FOUND"); put(2, C_RED, l.b);
+            z_(&l); s_(&l, "/DOOM32XSD/ "); h_(&l, r1, 4); s_(&l, " /SFXKIT2/ "); h_(&l, r2, 4); s_(&l, " / "); h_(&l, r, 4);
+            put(3, C_RED, l.b); show(); for (;;) { }
+        }
+        s_(&l, which == 2 ? "IN /DOOM32XSD/ " : which == 4 ? "IN /SFXKIT2/ " : which == 1 ? "BESIDE ME " : "IN / ");
         d_(&l, size); s_(&l, " BYTES");
         put(2, C_GREEN, l.b); show();
         const uint32_t t0 = gTicks;
