@@ -597,7 +597,7 @@ effects heard (the menu's and a pistol shot, through the Sega CD's PCM). V3: PLU
 |---|---|---|
 | Hardware | 32X + Sega CD + flash cart | **32X + Mega EverDrive PRO**, a Sega CD for the audio |
 | The WADs | the disc's data track | the SD card's `DOOM32XSD/` folder, read by the 68000 through the EverDrive's MCU (`src-md/sd_fs.c`) |
-| Music | the disc's CD audio | the same, from the disc in the Sega CD (none without one) |
+| Music | the disc's CD audio | the disc in the Sega CD; without one (V7, fpga/doomsfx kit 3) the same tracks as `MUSnn.BIN` from the SD card, played by the FPGA |
 | Sound effects | the Sega CD's PCM chip (SOUNDS.WAD) | the same, SOUNDS.WAD from the card (none without a Sega CD) |
 | FMV intro | yes | **left out** (it streams from the disc) |
 | Saves | the EverDrive's save bank | in bank 31, but not kept by the EverDrive (no save RAM in the header) |
