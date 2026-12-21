@@ -50,3 +50,12 @@ clear the reverb's line (it dies away by itself: clearing took 16,384 clocks, 14
 Kit 2's first build (the owner's Quartus, 21 Dec 2026): 4,579 LEs (30 %), 376,832 memory bits (73 %), 29 multipliers;
 **setup slack -7.163 ns** (mega-pro.sta.rpt: vi -> the voice arrays -> two multiplies -> accl, 27.5 ns). Kit 2b: the
 voice copied into registers first, one multiply a state, narrower multipliers; Verilator again 0 samples different.
+
+## Kit 2b on the console (21 Dec 2026): the sound core works
+
+Core: 4,706 LEs (31 %), 376,832 memory bits (73 %), 26 multipliers, every slack positive (worst setup 7.384 ns); rbf
+md5 `1ac5516ade5a47ed44ba3cfb143aaa56`. SFXTEST2B, Genesis + 32X + Mega EverDrive PRO, no Sega CD: `CORE 5346 KIT 0002`,
+SFXBANK.BIN found in /DOOM32XSD/ and copied by the MCU into the second PSRAM, every demo heard, two rounds;
+`CMDS 65 BAD 0 SOUNDS 94` after each. The video's sound (left / right level of the recording): the shotgun left only
+(120 / 1, 162 / 1) then right only (1 / 220), the rocket crossing from the left (152 / 37) to both, six at once the loudest
+(232 / 331). ("COPIED IN 16 MS" is not the copy's time: the SH2's vblank count stops while it waits with interrupts off.)
