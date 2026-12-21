@@ -34,7 +34,21 @@ typedef struct CDFileHandle {
 #ifdef CD32X
     int32_t  cart; // CD32X: the file's place in the RAM cart's preload, or -1 (read from the CD)
 #endif
+#ifdef CARTSD
+    int32_t  sd;   // CARTSD: the file on the EverDrive's SD card (sd_fs.c), or -1 (read from the CD)
+#endif
 } CDFileHandle_t;
+
+#ifdef CARTSD
+/* CARTSD (build.sh CARTSD=1): with sd_ok set (no Sega CD, the folder on the EverDrive's SD card found:
+   crt0.s read_cdstate) every file comes from the SD card - sd_fs.c.  The handle's "offset" (the disc's
+   block on a CD) is SD_HANDLE + the file's id there, so the game's open-by-length-and-offset finds it. */
+extern uint16_t sd_ok;
+extern int32_t sd_open(const char *name);
+extern int32_t sd_length(int id);
+extern int32_t sd_read(int id, int32_t pos, void *dst, int32_t len);
+#define SD_HANDLE 0x10000
+#endif
 
 CDFileHandle_t gfh;
 
@@ -131,6 +145,21 @@ static int32_t cd_Read(CDFileHandle_t *handle, void *ptr, int32_t size)
     if (!handle)
         return -1;
 
+#ifdef CARTSD
+    if (handle->sd >= 0) {
+        /* CARTSD: the file is on the SD card */
+        len = handle->length - handle->pos;
+        if (len > size)
+            len = size;
+        if (len <= 0)
+            return 0;
+        len = sd_read(handle->sd, handle->pos, dst, len);
+        if (len < 0)
+            return -1;
+        handle->pos += len;
+        return len;
+    }
+#endif
 #ifdef CD32X
     if (handle->cart >= 0) {
         /* CD32X: the file is in the cart */
@@ -209,6 +238,20 @@ int64_t scd_open_gfile_by_name(char *name)
     CDFileHandle_t *handle = &gfh;
     int length, offset;
 
+#ifdef CARTSD
+    handle->sd = -1;
+    if (sd_ok) {
+        int id = sd_open(name);
+        if (id < 0)
+            return -1;
+        handle->sd = id;
+        handle->offset = SD_HANDLE + id;
+        handle->length = sd_length(id);
+        handle->blk = -1;
+        handle->pos = 0;
+        return ((int64_t)handle->length << 32) | (uint32_t)handle->offset;
+    }
+#endif
     lo = scd_open_file(name);
     if (lo < 0)
         return lo;
@@ -241,6 +284,11 @@ void scd_open_gfile_by_length_offset(int length, int offset)
     handle->length = length;
     handle->blk = -1; // nothing read yet
     handle->pos = 0;
+#ifdef CARTSD
+    handle->sd = -1;
+    if (sd_ok && offset >= SD_HANDLE && sd_length(offset - SD_HANDLE) == length)
+        handle->sd = offset - SD_HANDLE;
+#endif
 #ifdef CD32X
     handle->cart = -1;
     {

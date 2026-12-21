@@ -212,6 +212,12 @@ void *vgm_cache_scd(const char *name, int offset, int length)
     int flength, foffset;
     uint8_t *ptr;
 
+#ifdef CARTSD
+    /* CARTSD: no Sega CD, so no Word RAM to keep a disc WAD's FM music in - crt0.s start_music plays nothing
+       (the CD music option plays MD+'s tracks) */
+    if (!cd_ok)
+        return NULL;
+#endif
     lo = scd_open_file(name);
     if (lo < 0)
         return NULL;

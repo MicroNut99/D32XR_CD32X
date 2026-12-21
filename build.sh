@@ -108,6 +108,17 @@ fi
 # D32XR's own cartridge build (no CD32X=1: no boot stack, no RAM cart pages, no loading, saves in the
 # cartridge's save RAM as Fusion's), as the SIGIL 32X+CD project builds SIGIL; the disc a plain data track.
 # The names get _32XCD. Not with CART, EDCD, CART4, BRAMSAVE or ROMMAPS (those are the boot-stack versions).
+# CARTSD=1 (off by default; the owner, 21 Dec 2026: "Go" - DOOM with no Sega CD, everything from the SD card): the
+# CARTCD=1 cartridge for the Mega EverDrive PRO (its SSF mode and save bank, CARTCD_ED), with no Sega CD at all - the
+# WADs read from the EverDrive's SD card (src-md/sd_fs.c: krikzz's MCU protocol, MicroNut99/SDCard-DeepStorage), the
+# music from MD+ (the .cue beside the .32x: D32XR's own megasd.c), the sound effects from the 32X's PWM (the IWAD's).
+# Makes discs/<name>/: <name>.32x + <name>.cue + <name>.bin (MD+: the EverDrive's OS turns it on for a .32x with a
+# .cue of its name) and DOOM32XSD/ (the WADs + DIR.BIN, tools/make_sd_dir.py) for the SD card's root. The names get
+# _SD. Left out (README "CARTSD"): the FMV intro, SOUNDS.WAD (the Sega CD's own effects), FM music of a disc WAD.
+if [ -n "${CARTSD:-}" ]; then
+  export CARTCD=1 CARTCD_ED=1 CARTSD
+  ED_TAG="${ED_TAG}_SD"
+fi
 if [ -n "${CARTCD:-}" ]; then
   { [ -n "$CART" ] || [ "${EDCD:-0}" = 1 ] || [ -n "${CART4:-}" ] || [ -n "${BRAMSAVE:-}" ] || [ -n "$ROMMAPS" ]; } \
     && { echo "*** CARTCD=1 is a version of its own: not with CART, EDCD, CART4, BRAMSAVE or ROMMAPS - stopping"; exit 1; }
@@ -381,6 +392,16 @@ printf "    the disc: %d sectors = %d:%02d of an 80:00 CD\n" $SECTORS $((SECTORS
 mkdir -p "$HERE/discs/$NAME" && mv -f "$NAME.bin" "$NAME.cue" "$HERE/discs/$NAME/"
 echo
 echo "==> done: discs/$NAME/$NAME.cue (with its .bin)"
+if [ -n "${CARTSD:-}" ]; then
+  cp "$HERE/build/$NAME.32x" "$HERE/discs/$NAME/"
+  SDF="$HERE/discs/$NAME/DOOM32XSD"
+  rm -rf "$SDF"; mkdir -p "$SDF"
+  python3 "$HERE/tools/make_sd_dir.py" "$DISC" "$SDF"
+  echo "==> the SD card (Mega EverDrive PRO; no Sega CD): copy discs/$NAME/DOOM32XSD/ to the card's root, and"
+  echo "    $NAME.32x, $NAME.cue and $NAME.bin together into one folder (MD+ plays the .cue's tracks);"
+  echo "    start $NAME.32x from the menu"
+  exit 0
+fi
 if [ -n "${CARTCD:-}" ]; then
   cp "$HERE/build/$NAME.32x" "$HERE/discs/$NAME/"
   echo "==> the cartridge: discs/$NAME/$NAME.32x - copy it to the flash cart's SD card and start it from the menu,"

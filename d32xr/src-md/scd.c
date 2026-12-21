@@ -38,6 +38,12 @@ void wait_do_cmd(char cmd) __attribute__((section(".data"), aligned(16)));
 extern void scd_init_pcm(void);
 extern void bump_fm(void);
 extern int mystrlen(const char* string);
+#ifdef CARTSD
+/* CARTSD (build.sh CARTSD=1): no Sega CD is started (main.c), so cd_ok is 0 and nothing may wait on the Sub-CPU's
+   ports - with no Sega CD they never answer.  The files come from the EverDrive's SD card (sd_fs.c). */
+extern uint16_t cd_ok, sd_ok;
+extern int64_t sd_dir(char *buf);
+#endif
 
 void scd_delay(void)
 {
@@ -50,6 +56,10 @@ void scd_delay(void)
 char wait_cmd_ack(void)
 {
     char ack = 0;
+#ifdef CARTSD
+    if (!cd_ok)
+        return 0x7F;
+#endif
 
     do {
         scd_delay();
@@ -62,6 +72,10 @@ char wait_cmd_ack(void)
 
 void wait_do_cmd(char cmd)
 {
+#ifdef CARTSD
+    if (!cd_ok)
+        return;
+#endif
     while (read_byte(0xA1200F)) {
         scd_delay(); // wait until Sub-CPU is ready to receive command
         bump_fm();
@@ -101,6 +115,12 @@ int64_t scd_read_directory(char *buf)
         int64_t value;
     } res;
 
+#ifdef CARTSD
+    if (sd_ok)
+        return sd_dir(buf);
+    if (!cd_ok)
+        return -1;
+#endif
     memcpy(scdWordRam, buf, mystrlen(buf)+1);
 
     write_long(0xA12010, 0x0C0000); /* word ram on CD side (in 1M mode) */
@@ -131,6 +151,10 @@ void scd_read_sectors(void *ptr, int lba, int len, void (*wait)(void))
     char ack = 0;
     if (!wait)
         wait = scd_delay;
+#ifdef CARTSD
+    if (!cd_ok)
+        return;
+#endif
 
     write_long(0xA12010, (uintptr_t)ptr);
     write_long(0xA12014, lba);

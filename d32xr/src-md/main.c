@@ -29,7 +29,14 @@ int mystrlen(const char* string)
 
 int main(void)
 {
+#ifdef CARTSD
+    /* CARTSD (build.sh CARTSD=1): no Sega CD, even if one is attached - the files come from the EverDrive's SD
+       card (sd_fs.c), the music from MD+ (megasd.c), the effects from the 32X's PWM.  With MD+ on, the Sega CD's
+       start would put MD+ in its Mega-CD mode (CD32X BootCamp docs/14). */
+    cd_ok = 0;
+#else
     cd_ok = InitCD();
+#endif
 #ifdef CD32X
     /* CD32X: the RAM cart is no MegaSD / EverDrive - and their probes write the cartridge's
        0xA130xx registers, where the 8 / 16 MB RAM cart keeps its page latches */

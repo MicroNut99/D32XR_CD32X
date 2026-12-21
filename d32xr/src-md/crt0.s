@@ -1108,6 +1108,24 @@ cd32x_cart_copy:
         rts
 .endif
 
+.ifdef CARTSD
+| void sd_park(void) / sd_unpark(void) (sd_fs.c): both SH2s wait in SDRAM while the 68000 talks to the EverDrive's
+| MCU with RV = 1 - D32XR's own sh2_wait / sh2_cont, as its save RAM code uses them
+        .global sd_park
+sd_park:
+        movem.l d0/d2,-(sp)
+        sh2_wait
+        movem.l (sp)+,d0/d2
+        rts
+
+        .global sd_unpark
+sd_unpark:
+        movem.l d0/d2,-(sp)
+        sh2_cont
+        movem.l (sp)+,d0/d2
+        rts
+.endif
+
 set_rom_bank:
         move.l  a0,d3
         swap    d3
@@ -1203,6 +1221,16 @@ start_music:
         move.l  a1,-(sp)
         jsr     vgm_cache_scd
         lea     12(sp),sp
+.ifdef CARTSD
+| CARTSD: vgm_cache_scd has no Word RAM to keep the music in (NULL): nothing plays
+        tst.l   d0
+        bne.b   cartsd_vgm_ok
+        tst.w   fm_rep
+        bne     9f                  /* a looping track: "done" was sent already */
+        move.w  #0,0xA15120         /* done */
+        bra     9f
+cartsd_vgm_ok:
+.endif
         move.l  d0,a1
         bra     06f
 07:
@@ -1560,6 +1588,11 @@ no_mouse:
 
 
 read_cdstate:
+.ifdef CARTSD
+| CARTSD (build.sh CARTSD=1): the first state request looks for the SD card's folder (sd_fs.c sd_probe, the SH2s
+| parked meanwhile); found, sd_ok = 2 goes into the state, so the SH2s send their file requests (scd_fs.c)
+        jsr     sd_probe
+.endif
         tst.w   megasd_num_cdtracks
         beq     9f                  /* no MD+ tracks */
 
@@ -1568,6 +1601,9 @@ read_cdstate:
 
         move.w  megasd_ok,d1
         or.w    cd_ok,d1
+.ifdef CARTSD
+        or.w    sd_ok,d1
+.endif
         andi.w  #3,d1
         or.w    d1,d0
 
@@ -1611,6 +1647,9 @@ read_cdstate:
         move.w  number_tracks,d0
         lsl.l   #2,d0
         or.w    cd_ok,d0
+.ifdef CARTSD
+        or.w    sd_ok,d0
+.endif
         move.w  d0,0xA15122
         move.w  #0,0xA15120         /* done */
         bra     main_loop

@@ -62,6 +62,10 @@ OBJS = crt0.o everdrive.o main.o kos.o cd.o lzss.o megasd.o vgm.o zfiles.o scd.o
 ifdef CD32X
 OBJS := $(filter-out megasd.o everdrive.o,$(OBJS))
 endif
+# CARTSD=1 (build.sh CARTSD=1): the files from the EverDrive's SD card (sd_fs.c, in work RAM like megasd.c)
+ifdef CARTSD
+OBJS += sd_fs.o
+endif
 
 all: $(TARGET).bin
 
@@ -83,6 +87,9 @@ megasd.o: megasd.c
 	$(CC) $(HWCCFLAGS) $(INCPATH) $< -o $@
 
 everdrive.o: everdrive.c
+	$(CC) $(HWCCFLAGS) $(INCPATH) $< -o $@
+
+sd_fs.o: sd_fs.c
 	$(CC) $(HWCCFLAGS) $(INCPATH) $< -o $@
 
 cd.bin:

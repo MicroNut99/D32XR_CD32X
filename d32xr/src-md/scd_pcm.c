@@ -45,9 +45,17 @@ static int mystrlen(const char* string)
 	return rc;
 }
 
+#ifdef CARTSD
+extern uint16_t cd_ok;  /* CARTSD: no Sega CD started (main.c) - nothing may wait on its ports */
+#endif
+
 static char wait_cmd_ack(void)
 {
     char ack = 0;
+#ifdef CARTSD
+    if (!cd_ok)
+        return 0x7F;
+#endif
 
     do {
         scd_delay();
@@ -59,6 +67,10 @@ static char wait_cmd_ack(void)
 
 static void wait_do_cmd(char cmd)
 {
+#ifdef CARTSD
+    if (!cd_ok)
+        return;
+#endif
     while (read_byte(0xA1200F)) {
         scd_delay(); // wait until Sub-CPU is ready to receive command
     }

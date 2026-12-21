@@ -282,7 +282,13 @@ void ReadEEProm(void)
 	sfxvolume = 64;
 	musicvolume = 64;
 	viewportNum = R_DefaultViewportSize();
+#ifdef CARTSD
+	/* CARTSD (build.sh CARTSD=1): no Sega CD - a disc WAD's FM music has nowhere to be kept (src-md/vgm.c), so the
+	   music starts as CD audio: MD+'s tracks (reset to FM below when there is no MD+) */
+	musictype = mustype_cd;
+#else
 	musictype = mustype_fm;
+#endif
 	alwaysrun = 0;
 	strafebtns = 0;
 	ticsperframe = MINTICSPERFRAME;

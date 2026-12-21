@@ -44,6 +44,13 @@ fi
 # CARTCD_ED=1 (build.sh CARTCD=1 PLUTEX=1): the cartridge for the Mega EverDrive PRO's SSF mode ("SEGA SSF",
 # its write bit for PLUTEX, the save in its save bank: crt0.s, src-md/crt0.s)
 [ -n "${CARTCD_ED:-}" ] && sed -i '1i .equ CARTCD_ED, 1' "$B/crt0.s" "$B/src-md/crt0.s"
+# CARTSD=1 (build.sh CARTSD=1): no Sega CD - the files from the EverDrive's SD card (src-md/sd_fs.c; scd.c, scd_fs.c,
+# scd_pcm.c, vgm.c, main.c, crt0.s under CARTSD); src-md/Makefile adds sd_fs.o
+if [ -n "${CARTSD:-}" ]; then
+  sed -i '1i #define CARTSD 1' "$B/src-md/sd_fs.c" "$B/src-md/scd.c" "$B/src-md/scd_fs.c" "$B/src-md/scd_pcm.c" \
+                               "$B/src-md/vgm.c" "$B/src-md/main.c" "$B/marssave.c"
+  sed -i '1i .equ CARTSD, 1' "$B/src-md/crt0.s"
+fi
 # CARTCD_EDX=1 (build.sh CARTCD=1 PLUTEX=1 EDX=1): that cartridge for the Mega EverDrive X3 / X5 / X7 instead -
 # its save in the upper 256 KB of bank 31 (their battery SRAM), CTRL0's X bit (32X mode) in every write to it
 # (crt0.s, src-md/crt0.s, src-md/everdrive.c)
