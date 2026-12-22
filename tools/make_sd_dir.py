@@ -11,16 +11,23 @@ music folders: Fusion's streamed PCM, played by the Sega CD).
 import os, shutil, struct, sys
 
 LEAVE_OUT = {'DIR.BIN'}
+# the card's names (the menu shows a file's name): Fusion's DOOM.WAD is the whole Ultimate DOOM, E1-E4 (the owner,
+# 22 Dec 2026: "lets name it DOOM Ultimate, so that it stays at the top of the menu")
+RENAME = {'DOOM.WAD': 'DOOM_ULTIMATE.WAD'}
+# the menu's order (DIR.BIN's): these first, the rest by name
+FIRST = ['DOOM_ULTIMATE.WAD', 'DOOM_II.WAD']
 
 def main():
     src, out = sys.argv[1], sys.argv[2]
     os.makedirs(out, exist_ok=True)
-    names = sorted(n for n in os.listdir(src)
-                   if os.path.isfile(os.path.join(src, n)) and n.upper() not in LEAVE_OUT)
+    names = sorted((n for n in os.listdir(src)
+                    if os.path.isfile(os.path.join(src, n)) and n.upper() not in LEAVE_OUT),
+                   key=lambda n: (FIRST.index(RENAME.get(n.upper(), n.upper())) if RENAME.get(n.upper(), n.upper()) in FIRST
+                                  else len(FIRST), RENAME.get(n.upper(), n.upper())))
     listing = bytearray()
     total = 0
     for n in names:
-        up = n.upper()
+        up = RENAME.get(n.upper(), n.upper())
         size = os.path.getsize(os.path.join(src, n))
         if len(up) >= 20:
             sys.exit('make_sd_dir: %s: the name is too long for the game (sd_fs.c SD_NAMELEN)' % n)
