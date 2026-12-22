@@ -84,3 +84,7 @@ With no disc in a Sega CD (or no Sega CD), the CD audio tracks come from the SD 
   `marshw.c` `pri_vbi_handler`). V8 with the Sega CD and the burned disc (`tools/make_audio_disc.py`), and without it: the
   title's music, the menus, E1M1 started; no squeak in either recording. V8's intermission (a photo, E1M1 "Hangar Finished",
   no Sega CD attached: the music copied from the SD card): the grey picture in its right colours, the red text - the fix seen on the console.
+- The console (22 Dec 2026, V10, the owner: "that completely passes the function and stability test. I couldn't find any
+  immediate issues"): the 9 games of the menu (DOOM ULTIMATE, DOOM II, DEMONFEAR, DOOM2 TWID, PLUTONIA, RESURRECTION,
+  REVOLUTION, SCYTHE, TNT EVILUTION) and the sound packs (Audio: Sfx default / perk / brutal). Not yet played through:
+  every level of the new games (ares loaded and played each for ~25 s).
