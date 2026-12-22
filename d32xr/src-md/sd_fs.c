@@ -391,6 +391,24 @@ uint16_t sd_music(uint32_t track)
     return sd_mus_st ? 0 : 0x4D55;
 }
 
+/* crt0.s sfx_pack (22 Dec 2026, the owner: the sound packs in the Audio options): bank n (0 SFXBANK.BIN, the game's own;
+   1 SFXPK.BIN, Perkristian's; 2 SFXBR.BIN, Brutal's: fpga/doomsfx/tools/make_sfxbank.py --pack) over the one in the
+   second PSRAM (0x800000, 2 MB at most). A missing file leaves the bank as it was. 0x5342 when copied, else 0 */
+static char sd_bank1[] = "SFXPK.BIN";
+static char sd_bank2[] = "SFXBR.BIN";
+uint16_t sd_sfxpack(uint32_t n)
+{
+    int r;
+    if (!sd_ok || n > 2)
+        return 0;
+    sd_make_path(n == 1 ? sd_bank1 : n == 2 ? sd_bank2 : sd_bankfile);
+    sd_park();
+    r = ram_tomem(0x800000UL, 0x200000UL);
+    sd_open_now = -1;
+    sd_unpark();
+    return r ? 0 : 0x5342;
+}
+
 /* once: is there an MCU, and the folder's DIR.BIN?  sd_ok = 2 if so */
 uint16_t sd_probe(void)
 {

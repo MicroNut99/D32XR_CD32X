@@ -86,6 +86,11 @@ static int fx_kit = 0;
 /* kit 2: the effects; kit 3 (22 Dec 2026): and the music voice (the SD card's MUSnn.BIN, sd_fs.c sd_music) */
 static int fx_probe(void) { fx_kit = FX_CART(0x3FFE00) == 0x5346 ? FX_CART(0x3FFE02) : 0; return fx_kit >= 2 && fx_kit < 16; }
 static int fx_mus_track = 0;
+/* the sound pack (22 Dec 2026, the owner): 0 the game's own, 1 Perkristian's, 2 Brutal's - the Audio options' choice
+   (saved), loaded into the core's bank when it differs from the one there. The effects are the FPGA's with a Sega CD
+   attached too, so the packs are offered then as well (the owner: "if I am wrong then leave them enabled") */
+VINT sfxpack = 0;
+static VINT fx_pack_loaded = 0;
 #define fx_music (fx_avail && fx_kit >= 3)
 static void fx_lr(int sep, int vol, int *l, int *r)
 {
@@ -847,8 +852,33 @@ int S_PreUpdateSounds(void)
 	return n;
 }
 
+#ifdef CARTSD
+int S_SfxPacksAvailable(void) { return fx_avail; }
+
+static void fx_pack_update(void)
+{
+	int want = (fx_avail && sfxpack >= 0 && sfxpack <= 2) ? sfxpack : 0;
+	if (!fx_avail || want == fx_pack_loaded)
+		return;
+	fx_alloff();                               /* no voice reads the bank while the MCU writes it */
+	if (fx_music) { fx_b(0xF0); fx_b(0); }     /* the music voice quiet meanwhile (the chip is the MCU's) */
+	while (MARS_SYS_COMM0);
+	MARS_SYS_COMM2 = want;
+	MARS_SYS_COMM0 = 0x1100;                   /* src-md/crt0.s sfx_pack */
+	while (MARS_SYS_COMM0);
+	if (MARS_SYS_COMM2 == 0x5342)
+		fx_pack_loaded = want;
+	else
+		sfxpack = fx_pack_loaded;              /* (no such file on the card: the choice goes back) */
+	if (fx_music) { fx_b(0xF0); fx_b(fx_musvol()); }
+}
+#endif
+
 void S_UpdateSounds(void)
 {
+#ifdef CARTSD
+	fx_pack_update();
+#endif
 #ifdef CD32X
 	if (cdplay_track && cdplay_loop)
 	{

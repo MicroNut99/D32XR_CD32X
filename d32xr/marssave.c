@@ -67,6 +67,7 @@ typedef struct __attribute((packed))
 	char spcmDir[9];
 	int8_t lowres;
 	uint8_t ticsperframe;
+	int8_t sfxpack;			/* CARTSD: the sound pack (marssound.c; 0 in an older save) */
 } saveopts_t;
 
 static char saveslotguard[SRAM_SLOTSIZE - sizeof(savegame_t)] __attribute__((unused));
@@ -204,6 +205,9 @@ static void SaveOptions(void)
 	so.magic1 = SRAM_MAGIC1;
 	so.magic2 = SRAM_MAGIC2;
 	so.lowres = lowres;
+#ifdef CARTSD
+	{ extern VINT sfxpack; so.sfxpack = sfxpack; }
+#endif
 	D_snprintf(so.spcmDir, sizeof(so.spcmDir), "%s", spcmDir);
 
 	Mars_WriteSRAM((void*)&so, optslotoffset, sizeof(saveopts_t));
@@ -262,6 +266,9 @@ static void ReadOptions(void)
 	sfxdriver = so.sfxdriver;
 	yabcdpad = so.yabcdpad;
 	lowres = so.lowres;
+#ifdef CARTSD
+	{ extern VINT sfxpack; sfxpack = (so.sfxpack >= 0 && so.sfxpack <= 2) ? so.sfxpack : 0; }
+#endif
 
 	so.spcmDir[sizeof(so.spcmDir)-1] = '\0';
 	D_snprintf(spcmDir, sizeof(spcmDir), "%s", so.spcmDir);

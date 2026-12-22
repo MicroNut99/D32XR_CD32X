@@ -611,7 +611,11 @@ no_cmd:
 .else
         dc.w    no_cmd - prireqtbl
 .endif
+.ifdef CARTSD
+        dc.w    sfx_pack - prireqtbl         /* 17: CARTSD - a sound pack's bank into the cart (sd_fs.c sd_sfxpack) */
+.else
         dc.w    no_cmd - prireqtbl
+.endif
         dc.w    net_getbyte - prireqtbl
         dc.w    net_putbyte - prireqtbl
         dc.w    net_setup - prireqtbl
@@ -1137,6 +1141,20 @@ set_rom_bank:
         ori.l   #0x900000,d3
         movea.l d3,a1
         rts
+
+.ifdef CARTSD
+| CARTSD (22 Dec 2026): the sound pack COMM2 (0 the game's own, 1 Perkristian's, 2 Brutal's) into the FPGA core's bank
+| (sd_fs.c sd_sfxpack, the SH2s parked); COMM2 = 0x5342 when it is there
+sfx_pack:
+        moveq   #0,d0
+        move.w  0xA15122,d0
+        move.l  d0,-(sp)
+        jsr     sd_sfxpack
+        addq.l  #4,sp
+        move.w  d0,0xA15122
+        move.w  #0,0xA15120         /* done */
+        bra     main_loop
+.endif
 
 start_music:
         tst.w   use_cd

@@ -450,6 +450,11 @@ if [ -n "${CARTSD:-}" ]; then
   # fpga/doomsfx: the FPGA's sounds (SFXBANK.BIN, from this build's SOUNDS.WAD) and its core's command window - the ROM
   # must end below cart 0x3FFC00 (the core answers reads from there on)
   python3 "$HERE/fpga/doomsfx/tools/make_sfxbank.py" "$DISC/SOUNDS.WAD" "$SDF/SFXBANK.BIN" || { echo "*** SFXBANK.BIN failed"; exit 1; }
+  # the sound packs (22 Dec 2026, the owner: a choice in the Audio options, not with a Sega CD): data/sfxpacks/pk/*.wad
+  # (Perkristian's) -> SFXPK.BIN, data/sfxpacks/brutal/ (Brutal Pack's DSxxx files, taken from its .pk3) -> SFXBR.BIN
+  PKW="$(ls "$DATA"/sfxpacks/pk/*.wad 2>/dev/null | head -1)"
+  [ -n "$PKW" ] && { python3 "$HERE/fpga/doomsfx/tools/make_sfxbank.py" --pack "$PKW" "$DISC/SOUNDS.WAD" "$SDF/SFXPK.BIN" || { echo "*** SFXPK.BIN failed"; exit 1; }; }
+  [ -d "$DATA/sfxpacks/brutal" ] && { python3 "$HERE/fpga/doomsfx/tools/make_sfxbank.py" --pack "$DATA/sfxpacks/brutal" "$DISC/SOUNDS.WAD" "$SDF/SFXBR.BIN" || { echo "*** SFXBR.BIN failed"; exit 1; }; }
   # fpga/doomsfx kit 3: the disc's CD audio tracks as MUSnn.BIN, for the FPGA's music voice when no disc is in a Sega CD
   python3 "$HERE/fpga/doomsfx/tools/make_music.py" "$HERE/discs/$NAME/$NAME.cue" "$SDF" || { echo "*** MUSnn.BIN failed"; exit 1; }
   python3 - "$HERE/discs/$NAME/$NAME.32x" <<'PYEOF' || exit 1

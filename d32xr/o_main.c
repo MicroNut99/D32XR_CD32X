@@ -32,6 +32,9 @@ typedef enum
 	mi_music,
 	mi_musicvol,
 	mi_spcmpack,
+#ifdef CARTSD
+	mi_sfxpack,
+#endif
 #ifndef DISABLE_DMA_SOUND
 	mi_sfxdriver,
 #endif
@@ -97,6 +100,10 @@ static VINT	o_slider, o_sliderml, o_slidermm, o_slidermr;
 static VINT m_help;
 
 VINT	o_musictype, o_sfxdriver;
+#ifdef CARTSD
+extern VINT sfxpack;
+int S_SfxPacksAvailable(void);
+#endif
 
 static const char buttona[NUMCONTROLOPTIONS][8] =
 		{"Speed","Speed","Fire","Fire","Use","Use"};
@@ -232,6 +239,13 @@ void O_Init (void)
 	menuitem[mi_spcmpack].x = ITEMX;
 	menuitem[mi_spcmpack].y = STARTY+ITEMSPACE*5;
 
+#ifdef CARTSD
+	/* CARTSD (22 Dec 2026): the FPGA's sound pack (marssound.c) */
+	menuitem[mi_sfxpack].name = "Sfx";
+	menuitem[mi_sfxpack].x = ITEMX;
+	menuitem[mi_sfxpack].y = STARTY+ITEMSPACE*6;
+#endif
+
 #ifndef DISABLE_DMA_SOUND
 	menuitem[mi_sfxdriver].name = "SFX driver";
 	menuitem[mi_sfxdriver].x = ITEMX;
@@ -305,6 +319,10 @@ void O_Init (void)
 #ifndef DISABLE_DMA_SOUND
 		if (cd_avail & 0x1) /* CD, not MD+ */
 			menuscreen[ms_audio].numitems++;
+#endif
+#ifdef CARTSD
+		if (S_SfxPacksAvailable())
+			menuscreen[ms_audio].numitems++; // Sfx pack
 #endif
 	}
 
@@ -704,6 +722,11 @@ goback:
 						if (++curpack >= numpacks)
 							curpack = numpacks-1;
 						break;
+#ifdef CARTSD
+					case mi_sfxpack:
+						if (sfxpack < 2) { sfxpack++; sound = sfx_stnmov; clearscreen = 2; }
+						break;
+#endif
 #ifndef DISABLE_DMA_SOUND
 					case mi_sfxdriver:
 						if (++o_sfxdriver > sfxdriver_pwm)
@@ -724,6 +747,11 @@ goback:
 						if (--curpack < 0)
 							curpack = 0;
 						break;
+#ifdef CARTSD
+					case mi_sfxpack:
+						if (sfxpack > 0) { sfxpack--; sound = sfx_stnmov; clearscreen = 2; }
+						break;
+#endif
 #ifndef DISABLE_DMA_SOUND
 					case mi_sfxdriver:
 						if (--o_sfxdriver < sfxdriver_auto)
@@ -836,6 +864,10 @@ void O_Drawer (void)
 	int		y;
 	menuscreen_t* menuscr = &menuscreen[screenpos];
 	menuitem_t* items = &menuitem[menuscr->firstitem];
+#ifdef CARTSD
+	/* the Sounds row right under the last row shown (SPCM's place when the game has no SPCM packs) */
+	menuitem[mi_sfxpack].y = gameinfo.spcmDirList[0][0] ? STARTY+ITEMSPACE*6 : STARTY+ITEMSPACE*5;
+#endif
 
 	if (o_cursor1 < 0)
 		return;
@@ -945,6 +977,13 @@ void O_Drawer (void)
 			}
 		}
 
+#ifdef CARTSD
+		if (S_SfxPacksAvailable())
+		{
+			static const char *packname[3] = { "default", "perk", "brutal" };
+			print(menuitem[mi_sfxpack].x + 62, menuitem[mi_sfxpack].y, packname[sfxpack >= 0 && sfxpack <= 2 ? sfxpack : 0]);
+		}
+#endif
 #ifndef DISABLE_DMA_SOUND
 		if (menuscreen[ms_audio].numitems > 4)
 		{
