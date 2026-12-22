@@ -28,8 +28,10 @@ def main():
         listing += up.encode('ascii') + b'\0' + struct.pack('>I', size) + b'\0'
         total += size
         print('    %-24s %10d' % (up, size))
-    if len(names) > 11:
-        sys.exit('make_sd_dir: %d files: sd_fs.c keeps 12 at most (DIR.BIN is one)' % len(names))
+    # sd_fs.c keeps the names of the files it has opened (SD_MAXFILES 12: DIR.BIN, SOUNDS.WAD, PLUTONIA.WAD for the
+    # cart block, the games played since power-on), not the whole listing: the menu's own limit is 128 entries
+    if len(names) > 24:
+        sys.exit('make_sd_dir: %d files: more than the menu shows on one screen' % len(names))
     open(os.path.join(out, 'DIR.BIN'), 'wb').write(listing)
     print('    %d files, %.1f MB, DIR.BIN %d bytes' % (len(names), total / 1048576, len(listing)))
 

@@ -2,6 +2,7 @@
 """make_game.py - a PC game -> a D32XR game WAD for DOOM CD32X Fusion's select menu:
   --game plutonia : The Plutonia Experiment (your plutonia.wad)            -> PLUTONIA.WAD
   --game tnt      : TNT: Evilution, all 32 maps (your tnt.wad)              -> TNT_EVILUTION.WAD
+  --game megawad  : a vanilla Doom II PWAD (DOOM2.WAD + the PWAD), --name   -> <NAME>.WAD
   --game sigil    : SIGIL (DOOM.WAD + your sigil.wad, episode 5)            -> SIGIL.WAD
   --game sigil2   : SIGIL II (DOOM.WAD + your sigil2.wad, episode 6)        -> SIGIL_II.WAD
 
@@ -154,6 +155,36 @@ T6TEXT = wrap_text("Time for a vacation. You've burst the bowels of hell and by 
 TNT_MINI_SONGS = {1: 'T_SADIST', 2: 'T_SMELLS', 3: 'D_MESSAG', 4: 'T_DEATHB', 5: 'T_MORE', 6: 'T_AGONY', 7: 'T_CHAOS',
                   8: 'T_BELLY', 9: 'T_SADIST', 10: 'T_INFIN', 11: 'T_ATWILL', 13: 'T_DEATHB', 14: 'T_COLD',
                   15: 'T_SMELLS'}
+
+
+def pwad_level_names(path):
+    """a Doom II PWAD's own level names: UMAPINFO / MAPINFO levelname, else DEHACKED (Text blocks or BEX
+    [STRINGS] HUSTR_n) - {MAPxx: name}"""
+    from d32xr_wad import read_wad
+    _, L = read_wad(path, '<')
+    by = {l['name']: l['data'] for l in L}
+    out = {}
+    for k in ('UMAPINFO', 'MAPINFO', 'ZMAPINFO'):
+        if k in by:
+            t = by[k].decode('latin1')
+            for m, nm in re.findall(r'map\s+(MAP\d\d)\s+(?:lookup\s+)?"([^"]*)"', t, re.I):
+                out.setdefault(m.upper(), nm)
+            for m, body in re.findall(r'map\s+(MAP\d\d)\s*\{(.*?)\}', t, re.S | re.I):
+                v = re.search(r'levelname\s*=\s*"([^"]*)"', body, re.I)
+                if v:
+                    out.setdefault(m.upper(), v.group(1))
+    if 'DEHACKED' in by:
+        t = by['DEHACKED'].decode('latin1').replace('\r\n', '\n')
+        for m in re.finditer(r'^Text\s+(\d+)\s+(\d+)\s*\n', t, re.M):
+            a, b = int(m.group(1)), int(m.group(2))
+            body = t[m.end():m.end() + a + b]
+            old, new = body[:a], body[a:]
+            lv = re.match(r'level (\d+): ', old)
+            if lv:
+                out.setdefault('MAP%02d' % int(lv.group(1)), re.sub(r'^level \d+:\s*', '', new).strip())
+        for n, v in re.findall(r'^HUSTR_(\d+)\s*=\s*(.*)$', t, re.M):
+            out.setdefault('MAP%02d' % int(n), re.sub(r'^level \d+:\s*', '', v).strip())
+    return {k: v.strip().title() if v.isupper() or v.islower() else v.strip() for k, v in out.items() if v.strip()}
 
 
 def die(msg):
@@ -399,7 +430,7 @@ class Converter:
         self.args = args
         self.game = args.game
         self.pc = PCWad(args.pc)
-        if self.game in ('plutonia', 'tnt') and (self.pc.type != 'IWAD' or 'MAP01' not in self.pc.by):
+        if self.game in ('plutonia', 'tnt', 'megawad') and (self.pc.type != 'IWAD' or 'MAP01' not in self.pc.by):
             die('%s is not a Doom II-format IWAD' % args.pc)
         # PLUTEX (build.sh PLUTEX=1, --cart-iwad): the base game is the game's own IWAD with its cart
         # block (tools/make_cartblk.py): the extras that fit go into the block, the rest into RAM
@@ -1091,7 +1122,7 @@ class Converter:
         return lumps
 
     def build(self, out):
-        if self.game in ('plutonia', 'tnt'):
+        if self.game in ('plutonia', 'tnt', 'megawad'):
             lumps = self.build_plutonia()
         else:
             lumps = self.build_sigil()
@@ -1099,7 +1130,7 @@ class Converter:
             # the block's own bytes: any other game puts them back from here (d32xr/p_setup.c)
             lumps.append(('CARTPOOL', self.cart['pool']))
         if getattr(self.args, 'cart_keep_out', None):
-            maps = ['MAP%02d' % n for n in range(1, 33)] if self.game in ('plutonia', 'tnt') else \
+            maps = ['MAP%02d' % n for n in range(1, 33)] if self.game in ('plutonia', 'tnt', 'megawad') else \
                    [l['name'] for l in self.pc.L if re.match(r'E[56]M\d$', l['name'])]
             flats = re.findall(r'(?:intermissionFlat|endFlat|borderFlat)\s*=\s*"(\w+)"',
                                next((d for n_, d in lumps if n_ == 'DMAPINFO'), b'').decode('latin1'), re.I)
@@ -1169,7 +1200,18 @@ class Converter:
     # ---- The Plutonia Experiment -----------------------------------------------------------------
     def build_plutonia(self):
         tnt = self.game == 'tnt'
+        mega = self.game == 'megawad'
         names = TNT_NAMES if tnt else NAMES
+        present = list(range(1, 33))
+        if mega:
+            # a Doom II PWAD (22 Dec 2026, the owner: No Rest for the Living, Doom 2 the Way id Did, Memento Mori 1
+            # and 2, Plutonia 2): its own maps and level names; DOOM II's songs, CD tracks, skies and secret exits
+            _, PL = read_wad(self.args.pc[-1], '<')
+            present = sorted(int(l['name'][3:]) for l in PL if re.match(r'MAP\d\d$', l['name']) and 1 <= int(l['name'][3:]) <= 32)
+            if not present:
+                die('%s has no MAPxx' % self.args.pc[-1])
+            own = pwad_level_names(self.args.pc[-1])
+            names = [own.get('MAP%02d' % (n + 1), 'Level %d' % (n + 1)) for n in range(32)]
         self.map_names = {'MAP%02d' % (n + 1): names[n] for n in range(32)}
         lumps = []
         pc = self.pc
@@ -1183,6 +1225,14 @@ class Converter:
             mn = [l['name'] for l in ML]
             for l in ML[mn.index('M_START') + 1:mn.index('M_END')]:
                 music[l['name']] = l['data']
+        elif mega:
+            # Fusion's DOOM II songs (its Mega Drive arrangements) for the FM option
+            _, ML = read_wad(os.path.join(self.fusion, 'DOOM_II.WAD'), '<')
+            mn = [l['name'] for l in ML]
+            for l in ML[mn.index('M_START') + 1:mn.index('M_END')]:
+                music[l['name']] = l['data']
+            dm2 = next(l['data'] for l in ML if l['name'] == 'DMAPINFO').decode('latin1')
+            d2song = {int(m[3:]): sg for m, sg in re.findall(r'map "(MAP\d\d)"[^{]*\{[^}]*?music = "(\w+)"', dm2)}
         elif os.path.isdir(vdir):
             for f in sorted(os.listdir(vdir)):
                 m = re.match(r'(MAP\d\d|TTL|INT|READ)_.*\.ZGM$', f.upper())
@@ -1196,11 +1246,13 @@ class Converter:
         mini = sorted(TNT_MINI_SONGS)
         if tnt:
             mus = lambda n: TNT_MINI_SONGS.get(n) or TNT_MINI_SONGS[mini[(n - 1) % len(mini)]]
+        elif mega:
+            mus = lambda n: d2song.get(n, 'D_RUNNIN')
         else:
             mus = lambda n: ('P_MAP%02d' % n) if 'P_MAP%02d' % n in music else 'P_MAP01'
         # maps the 32X's RAM cannot hold: left out, "next" goes on to the next one that fits
         fits = []
-        for n in range(1, 33):
+        for n in present:
             m = 'MAP%02d' % n
             kb = self.level_size(self.map_lumps(m))
             if kb <= self.args.maxlevel:
@@ -1210,10 +1262,18 @@ class Converter:
             else:
                 self.report.append('%s %-22s level %3.0f KB: TOO BIG for the 32X (limit %d KB) - left out'
                                    % (m, '"%s"' % names[n - 1], kb, self.args.maxlevel))
+        last = max(n for n in present if n <= 30) if any(n <= 30 for n in present) else max(present)
         def chain(n):
             while n and 'MAP%02d' % n not in fits:
-                n = n + 1 if n < 30 else None
+                n = n + 1 if n < last else None
             return n
+        # --secret "MAP04=MAP09,MAP09>MAP05": secret exits (a=b) and normal exits (a>b) of the megawad's own
+        sec_to, nxt_to = {}, {}
+        for x in (getattr(self.args, 'secret', None) or '').replace(' ', '').split(','):
+            if '=' in x:
+                k, v = x.split('='); sec_to[int(k[3:])] = int(v[3:])
+            elif '>' in x:
+                k, v = x.split('>'); nxt_to[int(k[3:])] = int(v[3:])
         # the CD audio list: Plutonia plays the same CD tracks as DOOM II (Fusion's DOOM_II.WAD:
         # map n's cdTrack = cdaNum, else cdTrackOffset + the number of its song among the music
         # lumps, as g_game.c computes it; the title / intermission / victory / end tracks too)
@@ -1222,18 +1282,21 @@ class Converter:
         dm = ['gameinfo', '{',
               '    cdTrackOffset = %d' % cd2['cdTrackOffset']] + \
              ['    %s = %d' % (k, cd2[k]) for k in ('titleCdTrack', 'intermissionCdTrack', 'victoryCdTrack', 'endCdTrack') if cd2.get(k)] + [
-              '    titleMus = "%s"' % ('T_TNTTLE' if tnt else 'P_TTL'),
-              '    intermissionMus = "%s"' % ('T_LEGION' if tnt else 'P_INT'),
-              '    victoryMus = "%s"' % ('D_BUNNY' if tnt else 'P_READ'), '    endMus = "%s"' % ('D_VICTOR' if tnt else 'P_READ'),
+              '    titleMus = "%s"' % ('T_TNTTLE' if tnt else 'D_DM2TTL' if mega else 'P_TTL'),
+              '    intermissionMus = "%s"' % ('T_LEGION' if tnt else 'D_DM2INT' if mega else 'P_INT'),
+              '    victoryMus = "%s"' % ('D_BUNNY' if tnt else 'D_READ_M' if mega else 'P_READ'),
+              '    endMus = "%s"' % ('D_VICTOR' if tnt else 'D_READ_M' if mega else 'P_READ'),
               '    borderFlat = "%s"' % ('RROCK19' if tnt else 'FLAT5_7'), '    titleTime = 16000', '    titlePage = "title"',
-              '    creditsTime = 900', '    creditsPage = "credits1"', '    endText = "%s"' % (T4TEXT if tnt else P4TEXT),
+              '    creditsTime = 900', '    creditsPage = "credits1"', '    endText = "%s"' % (T4TEXT if tnt else ('CONGRATULATIONS!**YOU HAVE FINISHED*' + wrap_text(self.args.name or '')) if mega else P4TEXT),
               '    endFlat = "%s"' % ('RROCK01' if tnt else 'RROCK17'), '\tendShowCast = 2', '\tstopFireTime = 0', '\ttitleStartPos = 0',
               '\tnoAttractDemo = 1', '}']
-        for n in range(1, 33):
+        for n in present:
             if 'MAP%02d' % n not in fits:
                 continue
             sky = 'sky1' if n <= 11 else 'sky2' if n <= 20 else 'sky3'
-            nxt = chain({15: 16, 30: None, 31: 16, 32: 16}.get(n, n + 1))
+            nxt = chain(nxt_to[n]) if n in nxt_to else chain({15: 16, 30: None, 31: 16, 32: 16}.get(n, n + 1))
+            if mega and n == last and n not in nxt_to:
+                nxt = None
             e = ['map "MAP%02d" "%s"' % (n, names[n - 1]), '{', '    sky = "%s"' % sky]
             if nxt:
                 e.append('    next = "MAP%02d"' % nxt)
@@ -1241,6 +1304,19 @@ class Converter:
             if cd2['maps'].get(n):
                 e.append('    cdTrack = %d' % cd2['maps'][n])
             tx = (T1TEXT, T2TEXT, T3TEXT, T5TEXT, T6TEXT) if tnt else (P1TEXT, P2TEXT, P3TEXT, P5TEXT, P6TEXT)
+            if mega:
+                # no story texts of its own (most megawads keep DOOM II's, which tell DOOM II's story); secret exits
+                if n in sec_to and 'MAP%02d' % sec_to[n] in fits:
+                    e.append('\tsecretnext = "MAP%02d"' % sec_to[n])
+                elif n == 15 and 'MAP31' in fits:
+                    e.append('\tsecretnext = "MAP31"')
+                elif n == 31 and 'MAP32' in fits:
+                    e.append('\tsecretnext = "MAP32"')
+                if n == 7:
+                    e += ['\tmancubiSpecial', '\tarachnoSpecial']
+                e.append('}')
+                dm += e
+                continue
             if n == 6:
                 e += ['    intermissionText = "%s"' % tx[0], '\tintermissionFlat = "SLIME16"']
             if n == 11:
@@ -1257,6 +1333,7 @@ class Converter:
             dm += e
         lumps.append(('DMAPINFO', ('\r\n'.join(dm) + '\r\n').encode('latin1')))
         credits1 = ('ci ^99TNT: Evilution\nxi\nr  ^A2Levels\nc  ^A2...\nli Team TNT\nxi\n' if tnt else
+                    ('ci ^99%s\nxi\n' % (self.args.name or 'Doom II')) if mega else
                     'ci ^99The Plutonia Experiment\nxi\nr  ^A2Levels\nc  ^A2...\nli Dario Casali\nli Milo Casali\nxi\n') + (
                     'r  ^A2Published by\nc  ^A2...\nli id Software\nxi\nci ^99id Software is:\nxi\n'
                     'r  ^A2Programmers\nc  ^A2...\nli John Carmack\nli John Romero\nli Dave Taylor\nxi\n'
@@ -1264,7 +1341,7 @@ class Converter:
                     'li Robert Prince\n')
         lumps.append(('CREDITS1', credits1.encode('latin1')))
         lumps.append(('CREDITS2', self.fusion_lump('DOOM_II.WAD', 'CREDITS2').replace(b'DOOM II 32X Resurrection', b'DOOM CD32X Fusion')))
-        lumps += self.convert_maps([('MAP%02d' % n, 'sky1' if n <= 11 else 'sky2' if n <= 20 else 'sky3') for n in range(1, 33)
+        lumps += self.convert_maps([('MAP%02d' % n, 'sky1' if n <= 11 else 'sky2' if n <= 20 else 'sky3') for n in present
                                     if 'MAP%02d' % n in fits])
         def pic(name, w, h):
             pw, ph, px = patch_picture(pc.by[name]['data'], w, h)
@@ -1419,7 +1496,10 @@ def write_pwad(path, lumps):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('--game', choices=('plutonia', 'tnt', 'sigil', 'sigil2'), default='plutonia')
+    ap.add_argument('--game', choices=('plutonia', 'tnt', 'megawad', 'sigil', 'sigil2'), default='plutonia')
+    ap.add_argument('--name', help='megawad: its title (credits, the title text)')
+    ap.add_argument('--secret', help='megawad: its secret exits other than Doom II\'s, e.g. "MAP04=MAP09,MAP09>MAP05" '
+                    '(a=b: a\'s secret exit goes to b; a>b: a\'s normal exit goes to b)')
     ap.add_argument('--pc', required=True, nargs='+', help='the PC IWAD (and PWADs on top)')
     ap.add_argument('--title', help='SIGIL: the title picture')
     ap.add_argument('--tex-image', action='append', help='NAME[,NAME]=file[@x0,y0,x1,y1]: textures drawn '
