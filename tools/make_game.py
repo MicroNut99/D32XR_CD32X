@@ -1038,7 +1038,7 @@ class Converter:
             return False
         self.staged[m] = st
         self.report.append('%s %-22s level %3.0f KB: its vertexes, segs, nodes, reject and blockmap (%d KB) in the cart block, '
-                           '%3.0f KB in RAM' % (m, '"%s"' % NAMES[int(m[3:]) - 1], kb, size // 1024, kb - size / 1024.0))
+                           '%3.0f KB in RAM' % (m, '"%s"' % self.map_names.get(m, m), kb, size // 1024, kb - size / 1024.0))
         return True
 
     def cart_keep(self, maps, path, extra_flats=()):

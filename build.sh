@@ -207,7 +207,10 @@ if [ -f "$DATA/plutonia.wad" ] && [ -z "$ROMMAPS" ]; then
 fi
 # TNT: Evilution, all 32 maps (22 Dec 2026, the owner: "Lets add TNT Evo Full"): TNT_EVILUTION.WAD from your
 # data/tnt.wad (Final Doom), converted as PLUTONIA.WAD is (tools/make_game.py --game tnt); the RAM per map estimated
-# from the map's size (no measured budgets yet); Fusion's TNT MINI stays on the menu beside it
+# from the map's size (no measured budgets yet); it takes the place of Fusion's TNT MINI. Not in PLUTEX's cart
+# block: with TNT's base textures kept too the block shrank from 264 to 190 KB and Plutonia lost MAP28 / MAP29
+# (tried 22 Dec 2026), so MAP20, MAP21, MAP27 and MAP31 (190-208 KB of level data) stay out; the block is put
+# back from PLUTONIA.WAD before a TNT map, as for DOOM's
 if [ -f "$DATA/tnt.wad" ] && [ -z "$ROMMAPS" ]; then
   echo "==> TNT_EVILUTION.WAD (from data/tnt.wad)"
   PK="$(ls "$DATA"/hires/*.pk3 2>/dev/null | head -1)"; [ "${HIRES:-1}" = 0 ] && PK=""
@@ -216,6 +219,8 @@ if [ -f "$DATA/tnt.wad" ] && [ -z "$ROMMAPS" ]; then
           --out "$DISC/TNT_EVILUTION.WAD" --report "$HERE/build/tnt_report.txt" > "$HERE/build/tnt_log.txt" \
     || { tail -20 "$HERE/build/tnt_log.txt"; echo "*** TNT_EVILUTION.WAD failed"; exit 1; }
   tail -1 "$HERE/build/tnt_log.txt"
+  # the full game in place of Fusion's 14-map TNT MINI (the owner: "TNT Mini can be removed of course")
+  rm -f "$DISC/TNT_MINI.WAD"
 fi
 # SIGIL / SIGIL II (README "SIGIL"): episodes 5 / 6 on top of your doom.wad, music = the disc's CD audio
 rm -f "$HERE"/build/rom_sigil*.wad
