@@ -115,6 +115,18 @@ fi
 # Makes discs/<name>/: <name>.32x + <name>.cue + <name>.bin (MD+: the EverDrive's OS turns it on for a .32x with a
 # .cue of its name) and DOOM32XSD/ (the WADs + DIR.BIN, tools/make_sd_dir.py) for the SD card's root. The names get
 # _SD. Left out (README "CARTSD"): the FMV intro, SOUNDS.WAD (the Sega CD's own effects), FM music of a disc WAD.
+# CARTX=1 (off by default; the owner, 22 Dec 2026: DOOM on the Mega EverDrive X7, no Sega CD, no CD at all): the CARTSD=1
+# build for the X series - no MCU there, so the WADs are packed into the ROM after the game's 4 MB (tools/make_romfs.py,
+# src-md/sd_fs.c CARTX), several ROMs of at most 14 MB (banks 0-27); the X series' save RAM and CTRL0 X bit (EDX=1).
+# Makes discs/<name>/ with one .32X per group of games. The names get _X7.
+if [ -n "${CARTX:-}" ]; then
+  # no PLUTEX: Plutonia (14.7 MB) fits no X7 ROM, so the IWAD's cart block for it is left out - its room goes to the
+  # sound effects, played by the 32X's own PWM (D32XR's DMA sound, ENABLE_DMA_SOUND: no Sega CD, no FPGA on the X7)
+  [ -n "${PLUTEX:-}" ] && { echo "*** CARTX=1 is without PLUTEX (no Plutonia on the X7) - stopping"; exit 1; }
+  # the ROM goes past 4 MB (D32XR's own SSF mapper mode, ENABLE_SSF_MAPPER: from cart 3 MB on, read through banks
+  # 6 / 7), so the IWAD needs no shrinking and the sounds fit (tools/add_sounds.py puts them below 3 MB)
+  export CARTSD=1 CARTX EDX=1 ENABLE_DMA_SOUND=1 ENABLE_SSF_MAPPER=1
+fi
 if [ -n "${CARTSD:-}" ]; then
   export CARTCD=1 CARTCD_ED=1 CARTSD
   ED_TAG="${ED_TAG}_SD"
@@ -147,7 +159,7 @@ fi
 # 256 KB of bank 31, the rest of banks 30-31 their OS's - the reverse of the PRO, so the PRO cartridge must not
 # run on them; CTRL0's X bit, 32X mode, set in every write) - CARTCD_EDX. The names get _X.
 if [ -n "${EDX:-}" ]; then
-  { [ -z "${CARTCD:-}" ] || [ -z "${PLUTEX:-}" ]; } && { echo "*** EDX=1 is for CARTCD=1 PLUTEX=1 - stopping"; exit 1; }
+  { [ -z "${CARTCD:-}" ] || { [ -z "${PLUTEX:-}" ] && [ -z "${CARTX:-}" ]; }; } && { echo "*** EDX=1 is for CARTCD=1 PLUTEX=1 (or CARTX=1) - stopping"; exit 1; }
   export CARTCD_EDX=1
   ED_TAG="${ED_TAG}_X"
 fi
@@ -326,12 +338,23 @@ fi
 if [ -n "${PAIN:-}" ]; then
   PROGKB=222; [ -n "${CARTSD:-}" ] && PROGKB=228   # CARTSD: the SD card's code (src-md/sd_fs.c) and the FPGA sound core's (marssound.c), and the core's 1 KB window at the 4 MB's end
   LIMIT=$((0x400000 - PROGKB * 1024)); [ -n "${CART4:-}" ] && LIMIT=$((0x3F0000 - PROGKB * 1024))
+  # CARTX: no 4 MB limit (the SSF mapper): every wall keeps its colours
+  [ -n "${CARTX:-}" ] && LIMIT=$((0x600000))
   echo "==> the IWAD with the Pain Elemental's sprites, for the game's 4 MB (tools/make_pain.py, limit $LIMIT)"
   python3 "$HERE/tools/make_pain.py" iwad --iwad "$IWAD" --doom2 "$DATA/doom2.wad" --disc $(ls "$DISC"/*.WAD) \
           --limit $LIMIT --out "$HERE/build/cart4_iwad.wad" > "$HERE/build/cart4_log.txt" \
     || { tail -5 "$HERE/build/cart4_log.txt"; echo "*** the IWAD with the Pain Elemental does not fit"; exit 1; }
   cat "$HERE/build/cart4_log.txt"
   IWAD="$HERE/build/cart4_iwad.wad"
+fi
+# CARTX=1: the sound effects (the disc's SOUNDS.WAD, RIFF WAVs that D32XR's PWM mixer plays as they are) into the IWAD
+# between DS_START and DS_END, where S_Init finds them in the IWAD and uses the 32X's own driver (marssound.c)
+if [ -n "${CARTX:-}" ]; then
+  python3 "$HERE/tools/add_sounds.py" "$IWAD" "$DISC/SOUNDS.WAD" "$DATA/doom2.wad" "$HERE/build/x7_iwad.wad" \
+          ${X7_MUSIC:+--music $(ls "$DISC"/*.WAD | grep -v -e SOUNDS.WAD -e PLUTONIA.WAD)} || { echo "*** add_sounds.py failed"; exit 1; }
+  # X7_MUSIC=1: the FM music block too (off: in ares, 22 Dec 2026, its 500 KB in the first 3 MB pushed IWAD lumps the
+  # engine reads in place past 3 MB, and the game stayed black before its menu)
+  IWAD="$HERE/build/x7_iwad.wad"
 fi
 # PLUTEX=1 (above): the cart block in the game's IWAD, then PLUTONIA.WAD again with its pictures for the block
 # (the first PLUTONIA.WAD told which base textures and flats Plutonia uses itself: build/plutex_keep.txt)
@@ -402,7 +425,7 @@ else
 echo "==> the cartridge ROM: D32XR's own cartridge build${PAIN:+, with the Pain Elemental}${FIRE:+, with the title fire}"
 DRAWDIST="${DRAWDIST:-}" IWAD="$IWAD" CDONLY="$CDONLY" bash "$HERE/tools/build_game.sh" "$HERE/build/$NAME.32x"
 SIZE=$(stat -c %s "$HERE/build/$NAME.32x")
-[ "$SIZE" -le 4194304 ] || { echo "*** the ROM is $SIZE bytes, more than the 32X's 4 MB - stopping"; exit 1; }
+[ "$SIZE" -le 4194304 ] || [ -n "${CARTX:-}" ] || { echo "*** the ROM is $SIZE bytes, more than the 32X's 4 MB - stopping"; exit 1; }
 echo "==> the disc's data track: the WADs, the sounds and the video the cartridge reads (no boot stack)"
 MIXISO="$HERE/build/$NAME.iso"
 # (22 Dec 2026) the whole Ultimate DOOM, named so on the menu (as the SD card's, tools/make_sd_dir.py); the menu puts it first
@@ -446,6 +469,13 @@ printf "    the disc: %d sectors = %d:%02d of an 80:00 CD\n" $SECTORS $((SECTORS
 mkdir -p "$HERE/discs/$NAME" && mv -f "$NAME.bin" "$NAME.cue" "$HERE/discs/$NAME/"
 echo
 echo "==> done: discs/$NAME/$NAME.cue (with its .bin)"
+if [ -n "${CARTX:-}" ]; then
+  # CARTX: the ROMs - the game's 4 MB, then the files (DIR.BIN of each ROM's own games, SOUNDS.WAD, the WADs)
+  XD="$HERE/discs/$NAME"; rm -f "$XD"/*.32X
+  python3 "$HERE/tools/make_romfs.py" "$HERE/build/$NAME.32x" "$DISC" "$XD" ${X7_GROUPS:+--groups "$X7_GROUPS"} || { echo "*** make_romfs.py failed"; exit 1; }
+  echo "==> the X7: copy discs/$NAME/*.32X to the EverDrive's SD card and start one from its menu (no Sega CD needed)"
+  exit 0
+fi
 if [ -n "${CARTSD:-}" ]; then
   cp "$HERE/build/$NAME.32x" "$HERE/discs/$NAME/"
   SDF="$HERE/discs/$NAME/DOOM32XSD"

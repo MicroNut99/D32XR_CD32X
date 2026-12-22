@@ -1283,10 +1283,14 @@ start_music:
         move.l  0xA15128,d1         /* offset in COMM8 */
         move.l  d1,-(sp)
 
+.ifndef CARTX
         tst.w   fm_rep              /* start playback of non-looping tracks synchronously */
         beq.b   05f
         move.w  #0,0xA15120         /* done (continue asycnronously) */
 05:
+.endif
+| CARTX (the X7): the music's place is looked up in the cart with both SH2s parked (sd_fs.c rfs_music, sh2_wait), so the
+| SH2 must still be waiting on this command meanwhile: "done" for a looping track comes after (cartx_vgm_ok)
         /* we read VGM from CD */
         lea     vgm_lzss_buf,a1
         move.l  a1,-(sp)
@@ -1296,11 +1300,19 @@ start_music:
 | CARTSD: vgm_cache_scd has no Word RAM to keep the music in (NULL): nothing plays
         tst.l   d0
         bne.b   cartsd_vgm_ok
+.ifndef CARTX
         tst.w   fm_rep
         bne     9f                  /* a looping track: "done" was sent already */
+.endif
         move.w  #0,0xA15120         /* done */
         bra     9f
 cartsd_vgm_ok:
+.ifdef CARTX
+        tst.w   fm_rep
+        beq.b   cartx_vgm_ok
+        move.w  #0,0xA15120         /* done (continue asycnronously) */
+cartx_vgm_ok:
+.endif
 .endif
         move.l  d0,a1
         bra     06f

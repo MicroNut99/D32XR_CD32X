@@ -52,6 +52,9 @@ if [ -n "${CARTSD:-}" ]; then
   sed -i '1i .equ CARTSD, 1' "$B/src-md/crt0.s" "$B/crt0.s"
   # FXDIAG="PROBEONLY NOROOM NOSTATUS" (any of them): the FPGA sound path in parts, for a console that locks (V5)
   for f in ${FXDIAG:-}; do sed -i "1i #define FXDIAG_$f 1" "$B/marssound.c"; done
+  # CARTX=1 (build.sh CARTX=1): the Mega EverDrive X7 - the files packed in the ROM after the game's 4 MB (sd_fs.c's
+  # ROM file system in place of the MCU's), the X7 probe's header (crt0.s)
+  [ -n "${CARTX:-}" ] && sed -i '1i #define CARTX 1' "$B/src-md/sd_fs.c" "$B/src-md/vgm.c" "$B/marssave.c" && sed -i '1i .equ CARTX, 1' "$B/crt0.s" "$B/src-md/crt0.s"
   # CARTSD_DIAG=1: the Genesis backdrop colour at each step (sd_fs.c sd_probe, main.c) - for a console that stops
   [ -n "${CARTSD_DIAG:-}" ] && sed -i '1i #define CARTSD_DIAG 1' "$B/src-md/sd_fs.c" "$B/src-md/main.c"
 fi
@@ -107,7 +110,7 @@ env $OPTS "$@" \
 cp D32XR.32x "$OUT"
 # CARTSD: the header's ROM end below fpga/doomsfx's window (romheaderfix wrote the file's size): the 32X's boot ROM reads
 # the cart up to it (PC 0x27C); the sum again over what it covers
-if [ -n "${CARTSD:-}" ]; then
+if [ -n "${CARTSD:-}" ] && [ -z "${CARTX:-}" ]; then
   python3 - "$OUT" <<'PYEOF'
 import struct, sys
 p = sys.argv[1]; d = bytearray(open(p, 'rb').read())

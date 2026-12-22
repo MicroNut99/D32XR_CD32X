@@ -291,11 +291,12 @@ void ReadEEProm(void)
 	sfxvolume = 64;
 	musicvolume = 64;
 	viewportNum = R_DefaultViewportSize();
-#ifdef CARTSD
+#if defined(CARTSD) && !defined(CARTX)
 	/* CARTSD (build.sh CARTSD=1): no Sega CD - a disc WAD's FM music has nowhere to be kept (src-md/vgm.c), so the
 	   music starts as CD audio: MD+'s tracks (reset to FM below when there is no MD+) */
 	musictype = mustype_cd;
 #else
+	/* (CARTX, the X7: the FM music is in the cart, src-md/vgm.c) */
 	musictype = mustype_fm;
 #endif
 	alwaysrun = 0;

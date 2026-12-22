@@ -212,6 +212,19 @@ void *vgm_cache_scd(const char *name, int offset, int length)
     int flength, foffset;
     uint8_t *ptr;
 
+#ifdef CARTX
+    /* CARTX (the X7): the music is in the cart already, its every lump once in the IWAD's X7MUSIC block (sd_fs.c
+       rfs_music); the 68000 reads it through its 0x900000 window, the block's 1 MB of the cart chosen in 0xA15104 */
+    {
+        extern uint32_t rfs_music(const char *name, int32_t offset, int32_t length);
+        uint32_t a = rfs_music(name, offset, length);
+        (void)lo; (void)blk; (void)blks; (void)flength; (void)foffset; (void)ptr;
+        if (!a)
+            return NULL;
+        *(volatile uint16_t *)0xA15104 = (uint16_t)(a >> 20);
+        return (void *)(0x900000UL + (a & 0xFFFFFUL));
+    }
+#endif
 #ifdef CARTSD
     /* CARTSD: no Sega CD, so no Word RAM to keep a disc WAD's FM music in - crt0.s start_music plays nothing
        (the CD music option plays MD+'s tracks) */

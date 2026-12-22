@@ -48,7 +48,11 @@
         .ascii  "GM DMF32XCD-00"
         .word   0x0000
 .ifdef CARTSD
+.ifdef CARTX
+        .ascii  "J6CM            "      /* CARTX: the X7 (no MCU): as the X7 probe's header, with its save RAM (below) */
+.else
         .ascii  "J6              "      /* CARTSD: as the SD probes (V1G on the console, 21 Dec 2026: with "J6CM" + "RA" the MCU never read its FIFO) */
+.endif
 .else
         .ascii  "J6CM            "
 .endif
@@ -65,7 +69,14 @@
         .long   0x00FF0000,0x00FFFFFF   /* RAM start, end */
 
 .ifdef CARTSD
+.ifdef CARTX
+        .ascii  "RA"                    /* CARTX: the X7 probe's save RAM entry (the saves: src-md/crt0.s CARTCD_EDX) */
+        .byte   0xF8
+        .byte   0x20
+        .long   0x00200001,0x00207FFF
+.else
         .ascii  "            "          /* CARTSD: no save RAM declared (see the I/O field above) */
+.endif
 .else
 ! 32KB of save ram on odd byte lane
         .ascii  "RA"                    /* External RAM */
