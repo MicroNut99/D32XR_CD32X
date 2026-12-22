@@ -82,4 +82,5 @@ With no disc in a Sega CD (or no Sega CD), the CD audio tracks come from the SD 
   tracks 7 and 2, E1M1's 2, the intermission's 13, E1M2's 3, each matched against MUSnn.BIN in the recording, effects over
   them; its intermission in wrong colours (the palette read from the cart while the music was copied: fixed in V8,
   `marshw.c` `pri_vbi_handler`). V8 with the Sega CD and the burned disc (`tools/make_audio_disc.py`), and without it: the
-  title's music, the menus, E1M1 started; no squeak in either recording. The recordings sent show no intermission.
+  title's music, the menus, E1M1 started; no squeak in either recording. V8's intermission (a photo, E1M1 "Hangar Finished",
+  the Sega CD attached): the grey picture in its right colours, the red text - the fix seen on the console.
