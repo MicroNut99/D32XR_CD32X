@@ -66,6 +66,8 @@ fi
 # (p_setup.c MAX_AUX_TEXTURES; the cartridge build's 32 is enough for the plain PLUTONIA.WAD - 21 at most -,
 # not for PLUTEX's, whose planner allows 64): CD32X_AUX64
 [ -n "${CARTCD:-}" ] && [ -n "${PLUTEX:-}" ] && sed -i '1i #define CD32X_AUX64 1' "$B/p_setup.c"
+# CARTCD (22 Dec 2026): the select menu's games closer together and DOOM first (gs_main.c), as the SD card build's
+[ -n "${CARTCD:-}" ] && sed -i '1i #define CARTCD 1' "$B/gs_main.c"
 # DRAWDIST=far: the farther draw distance (r_phase1.c)
 [ "${DRAWDIST:-}" = far ] && sed -i '1i #define CD32X_DRAWDIST_FAR 1' "$B/r_phase1.c"
 # PRELOAD_H: the 68000's table of the WADs kept in the 16 MB cart (tools/make_preload.py)
