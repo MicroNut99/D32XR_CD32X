@@ -134,6 +134,7 @@ into the cart again.
 | 4b. DOOM for the EverDrive, 16 MB (preload) | Mega EverDrive PRO (cartridge boot) | `CART=ED EDCD=1 LOADER_CHECK=1 EDCD_VER=4 PAIN=1 ./build.sh 2>&1 \| tee build_log.txt` | `discs/D32XR_CD32X_R2_EDCD_DOOM_V4_PAIN/` + `cd32x/subcpu/EDCD_DOOM_V4_PAIN.32X` (the Pain Elemental; SOUNDS, DOOM, DOOM II, RESURRECTION copied into the EverDrive's memory) |
 | 5. DOOM 32X+CD (cartridge + disc) | a flash cart with the 32X game (Mega EverDrive X3 / X5 / X7 / PRO) + the disc in the Sega CD | `CARTCD=1 PAIN=1 DISC_NAME=DOOM32XCD_V1 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32XCD_V1/`: `DOOM32XCD_V1.32x` (the cartridge ROM, for the SD card) + `DOOM32XCD_V1.cue` / `.bin` |
 | 6. DOOM from the SD card | Mega EverDrive PRO + 32X (+ a Sega CD for the CD audio and effects) | `CARTSD=1 PAIN=1 PLUTEX=1 DISC_NAME=DOOM32XSD_V4 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32XSD_V4/`: `DOOM32XSD_V4.32x` + `DOOM32XSD/` (the WADs, SOUNDS.WAD) - section "CARTSD" |
+| **7. DOOM from the SD card, Mega EverDrive X7** | Mega EverDrive X7 (X5: not tried) + 32X + a Sega CD (no disc needed) | `CARTX=1 PAIN=1 PLUTEX=1 DISC_NAME=DOOM32X_X7_V2 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32X_X7_V2/`: `DOOM32X_X7_V2.32x` + `DOOM32XSD/` (the PRO's folder and `DOOM32X.SAV`) - section "CARTX" |
 
 **With Plutonia's own walls, floors and skies** (`PLUTEX=1`, section "Plutonia's own walls, floors and
 skies"; the same versions with `PLUTEX=1` added and a new name):
@@ -349,6 +350,7 @@ Fusion), part of it in stack space the game never reaches.
 | `BRAMSAVE=1` | both | the save as the file `D32XR_DOOM_` (32 blocks) in the Sega CD's backup RAM instead of the cart's save area; the first boot moves a cart save over (1b). The default disc name gets `_BRAM`. Not with `CART=ED` |
 | `CARTCD=1` | DOOM | the 32X+CD version (5): the game as a cartridge ROM for a flash cart's SD card + the disc it reads; names get `_32XCD`. Not with `CART`, `EDCD`, `CART4`, `BRAMSAVE` or `ROMMAPS` |
 | `PLUTEX=1` | DOOM | Plutonia's own walls, floors and skies, and MAP28 / MAP29 (section "Plutonia's own walls, floors and skies"). The names get `_PLUTEX`. With `CARTCD=1` the cartridge is for the Mega EverDrive PRO only. Not with `ROMMAPS` |
+| `CARTX=1` | DOOM | with `PAIN=1 PLUTEX=1` (7): the SD card build for the Mega EverDrive X7 (sets `CARTSD=1 EDX=1`) |
 | `EDX=1` | DOOM | with `CARTCD=1 PLUTEX=1` (5c): the cartridge for the Mega EverDrive X3 / X5 / X7 instead of the PRO - its save in the upper 256 KB of bank 31, CTRL0's X bit (32X mode) set. The names get `_X`. Never run 5b on an X-series cart or 5c on a PRO: each writes its save where the other cart's OS keeps its own data |
 | `PLUT_INTERPIC=<file>` | DOOM | Plutonia's intermission picture: your own picture file in place of the WAD's `INTERPIC` (a 320 x 200 picture fills the screen as the WAD's does). Without it, a `data/plutonia_interpic.png` (or `.jpg`) is used when there is one; neither: the WAD's own. Every version with Plutonia. The picture stays in `data/`, never in the repository |
 | `PAIN=1` | DOOM | the Pain Elemental (from D32XR, 23-25 Oct 2026; its data from your `data/doom2.wad`): section "The Pain Elemental". The disc and launcher names get `_PAIN`. Not with `ROMMAPS` |
@@ -570,6 +572,23 @@ EverDrive's PSRAM), so the game can write its own image while it runs.
 - **Tested** in ares, 28 Oct 2026: README_PLUTONIA.md (section "Tested") says what was played and how.
 - The builds without `PLUTEX=1` are byte for byte the same as before (game programs and PLUTONIA.WAD
   compared).
+
+## CARTX: DOOM on the Mega EverDrive X7 (22 Dec 2026)
+
+`CARTX=1 PAIN=1 PLUTEX=1`. As V11 is on the PRO: one 4 MB `.32x` and the `DOOM32XSD/` folder on the SD card. **Seen in
+ares only (its X7 model); the console has not run it yet.**
+
+| | |
+|---|---|
+| The card | read by the game itself: the X series has no MCU for games, only the card's SPI port (`src-md/x7_sd.h`; the X7 measured: SDCard-DeepStorage `xseries/x7sd`, 202 KB/s). FAT32, SDHC, the folder in the card's root or in a folder of the root |
+| The cart's memory past 4 MB | keeps the sectors read (up to 10 MB, banks 8-27): a level started again comes from the cart. How much there is is found and tested at the start; with none the game reads the card each time. The SH2s see 4 MB without switching banks, so what is drawn every frame stays there |
+| Sound | a Sega CD, with or without a disc: the effects on its PCM chip (`SOUNDS.WAD`), the FM music through its Word RAM, both read from the SD card. With a music disc in the drive the Audio options offer CD music. No Sega CD: no effects and no FM music |
+| Saves | `DOOM32X.SAV` in the folder (two copies of each part, only its own sectors are written, the FAT never). Without the file nothing is kept: the X7's own save area is lost at a power-off |
+| Not there | the FPGA sound core, the sound packs and `MUSnn.BIN` (the PRO's); the FMV |
+
+**RV = 1 and the cart:** a 68000 read of `0x880000` with RV = 1 never ends on the console (the first X7 build, X7_V1: every
+ROM black; one string in `.rodata`). `tools/rvlint.py` looks for it in the linked program and stops the build; ares' `[32X
+TRAP]` (`ARES_RV68K_TRAP=1`) stops a run. `tools/x7_hosttest.c` runs the reader and the cache on a PC over a FAT32 image.
 
 ## CARTSD: DOOM from the EverDrive's SD card, the Sega CD for its audio (`CARTSD=1`, branch `sdcard`, 21 Dec 2026)
 
