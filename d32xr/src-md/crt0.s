@@ -1421,13 +1421,16 @@ start_cd:
 | CARTSD + fpga/doomsfx kit 3 (22 Dec 2026): no disc in a Sega CD (or none attached) and the SD card has the CD tracks
 | as files (sd_fs.c sd_mus_tracks): the track's MUSnn.BIN into the cart for the FPGA's music voice (sd_music, the SH2s
 | parked meanwhile). COMM2 = 0x4D55 when it is there: the SH2 then starts the voice (marssound.c S_PlayCDTrack)
+        btst    #6,0xA15122         /* COMM2 bit 14 (22 Dec 2026): the SH2 asks for the SD card's file, a disc or not */
+        bne.b   17f                 /* (the Audio options' "Sega CD" row without the music) */
         tst.b   cd_ok
         bne.b   19f                 /* a disc: its CD audio */
+17:
         tst.w   sd_mus_tracks
         beq.b   19f
         moveq   #0,d0
         move.w  0xA15122,d0         /* COMM2 = track | repeat flag */
-        andi.w  #0x7FFF,d0
+        andi.w  #0x3FFF,d0
         move.l  d0,-(sp)
         jsr     sd_music
         addq.l  #4,sp
@@ -1435,6 +1438,7 @@ start_cd:
         move.w  #0,0xA15120         /* done */
         bra     main_loop
 19:
+        andi.w  #0xBFFF,0xA15122    /* (bit 14 off for the disc's own path) */
 .endif
         tst.w   cd_ok
         beq     2f                  /* couldn't init cd */

@@ -86,6 +86,13 @@ static int fx_kit = 0;
 /* kit 2: the effects; kit 3 (22 Dec 2026): and the music voice (the SD card's MUSnn.BIN, sd_fs.c sd_music) */
 static int fx_probe(void) { fx_kit = FX_CART(0x3FFE00) == 0x5346 ? FX_CART(0x3FFE02) : 0; return fx_kit >= 2 && fx_kit < 16; }
 static int fx_mus_track = 0;
+/* CARTSD (22 Dec 2026, the owner: "could the FPGA and the SEGACD be separated and toggled in the options menu"): with a
+   Sega CD attached, the Audio options' "Sega CD" row says what it plays - bit 0 the effects (its PCM chip, Fusion's
+   own, instead of the FPGA's), bit 1 the music (the CD in its drive, instead of the SD card's files through the FPGA).
+   Default 2: the music from the disc, the effects from the FPGA (as V7-V10). Without a Sega CD: the FPGA's, row hidden */
+VINT segacd_use = 2;
+extern VINT mcd_avail;
+#define fx_on (fx_avail && !(mcd_avail && (segacd_use & 1)))
 /* the sound pack (22 Dec 2026, the owner): 0 the game's own, 1 Perkristian's, 2 Brutal's - the Audio options' choice
    (saved), loaded into the core's bank when it differs from the one there. The effects are the FPGA's with a Sega CD
    attached too, so the packs are offered then as well (the owner: "if I am wrong then leave them enabled") */
@@ -154,7 +161,7 @@ static void fx_room_update(void)
 static int fx_vary(int sound_id, int freq)
 {
 	static uint32_t seed = 0x1234567;
-	if (!fx_avail || freq) return freq;
+	if (!fx_on || freq) return freq;
 	switch (sound_id) {
 	case sfx_itemup: case sfx_wpnup: case sfx_getpow: case sfx_swtchn: case sfx_swtchx:
 		return freq;
@@ -162,11 +169,11 @@ static int fx_vary(int sound_id, int freq)
 	seed = seed * 1103515245u + 12345u;
 	return 11025 + (int)((seed >> 16) % 1325) - 662;          /* +-6 % */
 }
-#define MCD_PLAY(src, id, sep, vol, freq) do { if (fx_avail) fx_play(src, id, sep, vol, freq); else Mars_MCDPlaySfx(src, id, sep, vol, freq); } while (0)
-#define MCD_UPDATE(src, sep, vol, freq) do { if (fx_avail) fx_update(src, sep, vol); else Mars_MCDUpdateSfx(src, sep, vol, freq); } while (0)
-#define MCD_FLUSH() do { if (!fx_avail) Mars_MCDFlushSfx(); } while (0)
-#define MCD_CLEAR() do { if (fx_avail) fx_alloff(); else Mars_MCDClearSfx(); } while (0)
-#define MCD_STATUS() (fx_avail ? fx_status() : Mars_MCDGetSfxPlaybackStatus())
+#define MCD_PLAY(src, id, sep, vol, freq) do { if (fx_on) fx_play(src, id, sep, vol, freq); else Mars_MCDPlaySfx(src, id, sep, vol, freq); } while (0)
+#define MCD_UPDATE(src, sep, vol, freq) do { if (fx_on) fx_update(src, sep, vol); else Mars_MCDUpdateSfx(src, sep, vol, freq); } while (0)
+#define MCD_FLUSH() do { if (!fx_on) Mars_MCDFlushSfx(); } while (0)
+#define MCD_CLEAR() do { if (fx_on) fx_alloff(); else Mars_MCDClearSfx(); } while (0)
+#define MCD_STATUS() (fx_on ? fx_status() : Mars_MCDGetSfxPlaybackStatus())
 #else
 #define MCD_PLAY Mars_MCDPlaySfx
 #define MCD_UPDATE Mars_MCDUpdateSfx
@@ -354,7 +361,9 @@ void S_Init(void)
 				sfxol[i*2+1] = li[i].size;
 			}
 
-			if (!fx_avail)          /* (the FPGA's bank is in the cart already: SFXBANK.BIN, the 68000's start) */
+			/* (the FPGA's bank is in the cart already: SFXBANK.BIN, the 68000's start); with a Sega CD the effects go
+			   into its PCM chip too, for the Audio options' "Sega CD" row (marssound.c segacd_use) */
+			if (!fx_avail || mcd_avail)
 				Mars_MCDLoadSfxFileOfs(1, numsfx, SOUNDS_PWAD_NAME, sfxol);
 		}
 	}
@@ -854,6 +863,23 @@ int S_PreUpdateSounds(void)
 
 #ifdef CARTSD
 int S_SfxPacksAvailable(void) { return fx_avail; }
+int S_SegaCDRowAvailable(void) { return fx_avail && mcd_avail; }
+
+/* the Audio options' "Sega CD" row changed (o_main.c): the effects playing stop, the song starts again from its source */
+void S_SegaCDUseChanged(int old)
+{
+	int savemus = curmusic, savecd = curcdtrack, saveloop = muslooping;
+	if ((old ^ segacd_use) & 1) {
+		fx_alloff();
+		Mars_MCDClearSfx();
+	}
+	if (((old ^ segacd_use) & 2) && musictype == mustype_cd) {
+		S_StopSong();
+		fx_mus_track = 0;
+		curmusic = mus_none; curcdtrack = cdtrack_none; muslooping = -1;
+		S_StartSong(savemus, saveloop, savecd);
+	}
+}
 
 static void fx_pack_update(void)
 {
@@ -1046,7 +1072,12 @@ static void S_PlayCDTrack(int playtrack, int looping)
 		fx_mus_track = 0;
 	}
 #endif
+#ifdef CARTSD
+	/* the music not the Sega CD's (its row): 0x4000 asks src-md/crt0.s start_cd for the SD card's file, a disc or not */
+	Mars_PlayTrack(1, playtrack | (fx_music && mcd_avail && !(segacd_use & 2) ? 0x4000 : 0), cd_pwad_name, -1, 0, looping);
+#else
 	Mars_PlayTrack(1, playtrack, cd_pwad_name, -1, 0, looping);
+#endif
 #ifdef CARTSD
 	if (fx_music && MARS_SYS_COMM2 == 0x4D55)
 	{

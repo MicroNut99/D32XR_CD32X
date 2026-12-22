@@ -34,6 +34,7 @@ typedef enum
 	mi_spcmpack,
 #ifdef CARTSD
 	mi_sfxpack,
+	mi_segacd,
 #endif
 #ifndef DISABLE_DMA_SOUND
 	mi_sfxdriver,
@@ -101,8 +102,15 @@ static VINT m_help;
 
 VINT	o_musictype, o_sfxdriver;
 #ifdef CARTSD
-extern VINT sfxpack;
+extern VINT sfxpack, segacd_use;
 int S_SfxPacksAvailable(void);
+int S_SegaCDRowAvailable(void);
+void S_SegaCDUseChanged(int old);
+/* CARTSD: no SPCM row (Fusion's streamed packs are on its disc's data track, not on the SD card) - its place is the
+   Sfx row's, the Sega CD row under it */
+#define O_NOSPCM 1
+#else
+#define O_NOSPCM (!gameinfo.spcmDirList[0][0])
 #endif
 
 static const char buttona[NUMCONTROLOPTIONS][8] =
@@ -243,7 +251,10 @@ void O_Init (void)
 	/* CARTSD (22 Dec 2026): the FPGA's sound pack (marssound.c) */
 	menuitem[mi_sfxpack].name = "Sfx";
 	menuitem[mi_sfxpack].x = ITEMX;
-	menuitem[mi_sfxpack].y = STARTY+ITEMSPACE*6;
+	menuitem[mi_sfxpack].y = STARTY+ITEMSPACE*5;
+	menuitem[mi_segacd].name = "Sega CD";
+	menuitem[mi_segacd].x = ITEMX;
+	menuitem[mi_segacd].y = STARTY+ITEMSPACE*6;
 #endif
 
 #ifndef DISABLE_DMA_SOUND
@@ -323,6 +334,8 @@ void O_Init (void)
 #ifdef CARTSD
 		if (S_SfxPacksAvailable())
 			menuscreen[ms_audio].numitems++; // Sfx pack
+		if (S_SegaCDRowAvailable())
+			menuscreen[ms_audio].numitems++; // Sega CD
 #endif
 	}
 
@@ -599,7 +612,7 @@ goback:
 				if (buttons & BT_DOWN)
 				{
 					++cursorpos;
-					if (screenpos == ms_audio && !gameinfo.spcmDirList[0][0])
+					if (screenpos == ms_audio && O_NOSPCM)
 					{
 						if (menuscr->firstitem+cursorpos == mi_spcmpack)
 							++cursorpos;
@@ -613,7 +626,7 @@ goback:
 					--cursorpos;
 					if (cursorpos == -1)
 						cursorpos = menuscr->numitems-1;
-					if (screenpos == ms_audio && !gameinfo.spcmDirList[0][0])
+					if (screenpos == ms_audio && O_NOSPCM)
 					{
 						if (menuscr->firstitem+cursorpos == mi_spcmpack)
 							--cursorpos;
@@ -705,7 +718,7 @@ goback:
 					switch (itemno) {
 					case mi_music:
 						++o_musictype;
-						if (!gameinfo.spcmDirList[0][0])
+						if (O_NOSPCM)
 						{
 							if (o_musictype > mustype_cd)
 								o_musictype = mustype_cd;
@@ -725,6 +738,9 @@ goback:
 #ifdef CARTSD
 					case mi_sfxpack:
 						if (sfxpack < 2) { sfxpack++; sound = sfx_stnmov; clearscreen = 2; }
+						break;
+					case mi_segacd:
+						if (segacd_use < 3) { int o = segacd_use++; S_SegaCDUseChanged(o); sound = sfx_stnmov; clearscreen = 2; }
 						break;
 #endif
 #ifndef DISABLE_DMA_SOUND
@@ -750,6 +766,9 @@ goback:
 #ifdef CARTSD
 					case mi_sfxpack:
 						if (sfxpack > 0) { sfxpack--; sound = sfx_stnmov; clearscreen = 2; }
+						break;
+					case mi_segacd:
+						if (segacd_use > 0) { int o = segacd_use--; S_SegaCDUseChanged(o); sound = sfx_stnmov; clearscreen = 2; }
 						break;
 #endif
 #ifndef DISABLE_DMA_SOUND
@@ -864,10 +883,6 @@ void O_Drawer (void)
 	int		y;
 	menuscreen_t* menuscr = &menuscreen[screenpos];
 	menuitem_t* items = &menuitem[menuscr->firstitem];
-#ifdef CARTSD
-	/* the Sounds row right under the last row shown (SPCM's place when the game has no SPCM packs) */
-	menuitem[mi_sfxpack].y = gameinfo.spcmDirList[0][0] ? STARTY+ITEMSPACE*6 : STARTY+ITEMSPACE*5;
-#endif
 
 	if (o_cursor1 < 0)
 		return;
@@ -894,7 +909,7 @@ void O_Drawer (void)
 	
 	for (i = 0; i < menuscr->numitems; i++)
 	{
-		if (!gameinfo.spcmDirList[0][0])
+		if (O_NOSPCM)
 		{
 			if (menuscr->firstitem+i == mi_spcmpack)
 				continue;
@@ -965,7 +980,7 @@ void O_Drawer (void)
 			break;
 		}
 
-		if (gameinfo.spcmDirList[0][0])
+		if (!O_NOSPCM)
 		{
 			if (menuscreen[ms_audio].numitems > 3)
 			{
@@ -982,6 +997,12 @@ void O_Drawer (void)
 		{
 			static const char *packname[3] = { "default", "perk", "brutal" };
 			print(menuitem[mi_sfxpack].x + 62, menuitem[mi_sfxpack].y, packname[sfxpack >= 0 && sfxpack <= 2 ? sfxpack : 0]);
+		}
+		if (S_SegaCDRowAvailable())
+		{
+			/* what the Sega CD plays: none (the FPGA does all), sfx, music, both */
+			static const char *usename[4] = { "none", "sfx", "music", "both" };
+			print(menuitem[mi_segacd].x + 110, menuitem[mi_segacd].y, usename[segacd_use & 3]);
 		}
 #endif
 #ifndef DISABLE_DMA_SOUND
