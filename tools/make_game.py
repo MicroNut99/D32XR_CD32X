@@ -171,7 +171,17 @@ def pwad_level_names(path, extra=()):
             by['DEHACKED'] = by.get('DEHACKED', b'') + b'\n' + t.encode('latin1')
         else:
             for n, nm in re.findall(r'^\s*map\s*(\d\d)\s*[-:]\s*(.+?)\s*\*?\s*$', t, re.M | re.I):
-                out.setdefault('MAP%02d' % int(n), nm)
+                out.setdefault('MAP%02d' % int(n), nm.split(' - ')[0])     # (Scythe: "Map01 - Get going! - very easy")
+            # Demonfear: "Level Twenty One - The Gateway"
+            ones = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve',
+                    'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen']
+            tens = {'twenty': 20, 'thirty': 30}
+            for w, nm in re.findall(r'^\s*level\s+([a-z ]+?)\s+-\s+(.+?)\s*$', t, re.M | re.I):
+                ws = w.lower().split()
+                n = tens.get(ws[0], 0) + (ones.index(ws[-1]) if ws[-1] in ones else 0) if ws[0] in tens else \
+                    (ones.index(ws[0]) if len(ws) == 1 and ws[0] in ones else 0)
+                if 1 <= n <= 32:
+                    out.setdefault('MAP%02d' % n, nm)
     for k in ('UMAPINFO', 'MAPINFO', 'ZMAPINFO'):
         if k in by:
             t = by[k].decode('latin1')

@@ -226,9 +226,15 @@ fi
 # Plutonia 2"): each a game of its own on the menu, from data/megawads/<folder>/ (the WAD as downloaded, unzipped) on
 # your data/doom2.wad (tools/make_game.py --game megawad); its maps that fit the 32X's RAM, DOOM II's music.
 # Lines: the menu's file name | its folder | its WAD | its title | the names' file (or -) | its own exits (or -)
-MEGAWADS="${MEGAWADS-DOOM2_TWID.WAD|d2twid|D2TWID.wad|Doom 2 the Way id Did|D2TWID.deh|-}"
+MEGAWADS="${MEGAWADS-DOOM2_TWID.WAD|d2twid|D2TWID.wad|Doom 2 the Way id Did|D2TWID.deh|-
+SCYTHE.WAD|scythe|SCYTHE.WAD|Scythe|scythe.txt|-
+REVOLUTION.WAD|tvr|TVR!.WAD|Revolution!|-|-
+DEMONFEAR.WAD|dmonfear|Dmonfear.wad|Demonfear|Dfearlvl.txt|-}"
 # measured and left off by the owner (22 Dec 2026): Plutonia 2 (9 of its 32 maps fit), No Rest for the Living (2 of 9),
-# Memento Mori (24 of 32), Memento Mori II (15 of 32); MEGAWADS="...
+# Memento Mori (24 of 32), Memento Mori II (15 of 32), Doom 64 for Doom II (15 of 32, the WAD's own monster changes),
+# Scythe X (3 of 10);
+# MEGAWADS="...
+# DOOM_64.WAD|D64D2|D64D2.wad|Doom 64 for Doom II|d64d2.deh|-
 # MEMENTO_MORI.WAD|mm_allup|MM.WAD|Memento Mori|AUTHORS.TXT|-
 # MEMENTO_MORI_2.WAD|mm2|MM2.WAD|Memento Mori II|MM2.TXT|-
 # PLUTONIA_2.WAD|pl2|PL2.WAD|Plutonia 2|PL2.DEH|-
