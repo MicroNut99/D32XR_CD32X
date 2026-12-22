@@ -120,8 +120,10 @@ if [ -n "${CARTSD:-}" ]; then
   ED_TAG="${ED_TAG}_SD"
 fi
 if [ -n "${CARTCD:-}" ]; then
-  { [ -n "$CART" ] || [ "${EDCD:-0}" = 1 ] || [ -n "${CART4:-}" ] || [ -n "${BRAMSAVE:-}" ] || [ -n "$ROMMAPS" ]; } \
-    && { echo "*** CARTCD=1 is a version of its own: not with CART, EDCD, CART4, BRAMSAVE or ROMMAPS - stopping"; exit 1; }
+  { [ -n "$CART" ] || [ "${EDCD:-0}" = 1 ] || [ -n "${CART4:-}" ] || [ -n "$ROMMAPS" ]; } \
+    && { echo "*** CARTCD=1 is a version of its own: not with CART, EDCD, CART4 or ROMMAPS - stopping"; exit 1; }
+# BRAMSAVE with CARTCD: only the X-series cart (EDX=1, 22 Dec 2026: the X7 loses its cart save at a power-off)
+[ -n "${BRAMSAVE:-}" ] && [ -z "${EDX:-}" ] && { echo "*** CARTCD=1 BRAMSAVE=1 is for EDX=1 only - stopping"; exit 1; }
   ED_TAG="_32XCD${ED_TAG}"
 fi
 # PLUTEX=1 (off by default; the owner, 28 Oct 2026: "Fix Plutonia's missing elements"): Plutonia's own walls,

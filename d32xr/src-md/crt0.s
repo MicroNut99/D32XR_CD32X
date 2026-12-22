@@ -681,6 +681,58 @@ read_sram:
         move.w  #0,0xA15120         /* done */
         bra     main_loop
 
+.ifdef CARTCD_EDX
+| CARTCD_EDX + BRAMSAVE (22 Dec 2026): the X-series cart's save area is the fallback instead of piece 11 - the
+| 2048 bytes at the odd bytes of bank 31's upper 256 KB (read_sram_cart / write_sram_cart's place).  On the X7
+| (probe runs 7A07 / 7A08) those bytes survive a reset but not a power-off, so the save is the backup RAM's file
+        .global sram_from_cart
+sram_from_cart:
+        movea.l 4(sp),a1
+        movem.l d2/a2,-(sp)
+        move.w  sr,-(sp)
+        move.w  #0x2700,sr
+        lea     0x080000+0x40000+1,a0
+        sh2_wait
+        set_rv
+        move.w  #0xC000,0xA130F0    /* P + X */
+        move.w  #31,0xA130F2        /* CTRL1 = bank 31 */
+        move.w  #2047,d1
+3:
+        move.b  (a0),(a1)+
+        addq.l  #2,a0
+        dbra    d1,3b
+        move.w  #1,0xA130F2         /* CTRL1 = bank 1 again */
+        clr_rv
+        sh2_cont
+        move.w  (sp)+,sr
+        movem.l (sp)+,d2/a2
+        rts
+
+        .global sram_to_cart
+sram_to_cart:
+        movea.l 4(sp),a1
+        movem.l d2/a2,-(sp)
+        move.w  sr,-(sp)
+        move.w  #0x2700,sr
+        lea     0x080000+0x40000+1,a0
+        sh2_wait
+        set_rv
+        move.w  #0xC000,0xA130F0    /* P + X */
+        move.w  #31,0xA130F2        /* CTRL1 = bank 31 */
+        move.w  #0xE000,0xA130F0    /* P + X + W, for the copy only */
+        move.w  #2047,d1
+3:
+        move.b  (a1)+,(a0)
+        addq.l  #2,a0
+        dbra    d1,3b
+        move.w  #0xC000,0xA130F0    /* W off */
+        move.w  #1,0xA130F2         /* CTRL1 = bank 1 again */
+        clr_rv
+        sh2_cont
+        move.w  (sp)+,sr
+        movem.l (sp)+,d2/a2
+        rts
+.else
 | void sram_from_cart(uint8_t *dst) / sram_to_cart(const uint8_t *src): the 2048 bytes of piece 11 (cart
 | 0x3FB000, page 1), with the SH2s waiting as for read_sram's single byte
         .global sram_from_cart
@@ -724,6 +776,7 @@ sram_to_cart:
         move.w  (sp)+,sr
         movem.l (sp)+,d2/a2
         rts
+.endif
 
 sram_commit_req:
         jsr     sram_commit
