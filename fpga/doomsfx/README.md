@@ -78,3 +78,8 @@ With no disc in a Sega CD (or no Sega CD), the CD audio tracks come from the SD 
   441,000 ticks with 6 music starts, and over the burst test. The model decodes a 440 Hz track at 41 dB SNR.
 - ares (branch `doomsfx`, the model): V7 with 25 test tones as MUSnn.BIN - the title's track 24 for its 10 s (not
   looping), then the demo's track 6, then track 12: each the right tone.
+- The console (22 Dec 2026, the owner: "Works on both. Perfect"): V7 with no Sega CD - the title's track 24, the demos'
+  tracks 7 and 2, E1M1's 2, the intermission's 13, E1M2's 3, each matched against MUSnn.BIN in the recording, effects over
+  them; its intermission in wrong colours (the palette read from the cart while the music was copied: fixed in V8,
+  `marshw.c` `pri_vbi_handler`). V8 with the Sega CD and the burned disc (`tools/make_audio_disc.py`), and without it: the
+  title's music, the menus, E1M1 started; no squeak in either recording. The recordings sent show no intermission.
