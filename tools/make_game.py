@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """make_game.py - a PC game -> a D32XR game WAD for DOOM CD32X Fusion's select menu:
   --game plutonia : The Plutonia Experiment (your plutonia.wad)            -> PLUTONIA.WAD
+  --game tnt      : TNT: Evilution, all 32 maps (your tnt.wad)              -> TNT_EVILUTION.WAD
   --game sigil    : SIGIL (DOOM.WAD + your sigil.wad, episode 5)            -> SIGIL.WAD
   --game sigil2   : SIGIL II (DOOM.WAD + your sigil2.wad, episode 6)        -> SIGIL_II.WAD
 
@@ -99,6 +100,60 @@ P4TEXT = ("THE GATEKEEPER'S EVIL FACE IS SPLATTERED*ALL OVER THE PLACE. AS ITS T
 P5TEXT = ("YOU'VE FOUND THE SECOND-HARDEST LEVEL WE*GOT. HOPE YOU HAVE A SAVED GAME A LEVEL OR*TWO "
           "PREVIOUS. IF NOT, BE PREPARED TO DIE*APLENTY. FOR MASTER MARINES ONLY.")
 P6TEXT = ("BETCHA WONDERED JUST WHAT WAS THE HARDEST*LEVEL WE HAD READY FOR YA? NOW YOU KNOW.*NO ONE GETS OUT ALIVE.")
+
+
+# TNT: Evilution (Final Doom, 22 Dec 2026, the owner: "Lets add TNT Evo Full"): the same layout as Plutonia's
+TNT_NAMES = ['System Control', 'Human BBQ', 'Power Control', 'Wormhole', 'Hanger', 'Open Season', 'Prison', 'Metal',
+             'Stronghold', 'Redemption', 'Storage Facility', 'Crater', 'Nukage Processing', 'Steel Works', 'Dead Zone',
+             'Deepest Reaches', 'Processing Area', 'Mill', 'Shipping/Respawning', 'Central Processing',
+             'Administration Center', 'Habitat', 'Lunar Mining Project', 'Quarry', "Baron's Den", 'Ballistyx',
+             'Mount Pain', 'Heck', 'River Styx', 'Last Call', 'Pharaoh', 'Caribbean']
+
+
+def wrap_text(t, width=38):
+    """a story text in the engine's form: upper case, '*' for a new line, lines of at most width"""
+    out = []
+    for para in t.split('\n'):
+        line = ''
+        for w in para.split():
+            if line and len(line) + 1 + len(w) > width:
+                out.append(line)
+                line = w
+            else:
+                line = (line + ' ' + w) if line else w
+        out.append(line)
+    return '*'.join(out).upper().replace('"', "'")
+
+
+T1TEXT = wrap_text("You've fought your way out of the infested experimental labs. It seems that UAC has once again "
+                   "gulped it down. With their high turnover, it must be hard for poor old UAC to buy corporate "
+                   "health insurance nowadays..\n\nAhead lies the military complex, now swarming with diseased "
+                   "horrors hot to get their teeth into you. With luck, the complex still has some warlike ordnance "
+                   "laying around.")
+T2TEXT = wrap_text("You hear the grinding of heavy machinery ahead. You sure hope they're not stamping out new "
+                   "hellspawn, but you're ready to ream out a whole herd if you have to. They might be planning a "
+                   "blood feast, but you feel about as mean as two thousand maniacs packed into one mad killer."
+                   "\n\nYou don't plan to go down easy.")
+T3TEXT = wrap_text("The vista opening ahead looks real damn familiar. Smells familiar, too -- like fried excrement. "
+                   "You didn't like this place before, and you sure as hell ain't planning to like it now. The more "
+                   "you brood on it, the madder you get. Hefting your gun, an evil grin trickles onto your face. "
+                   "Time to take some names.")
+T4TEXT = wrap_text("Suddenly, all is silent, from one horizon to the other. The agonizing echo of Hell fades away, "
+                   "the nightmare sky turns to blue, the heaps of monster corpses start to evaporate along with the "
+                   "evil stench that filled the air. Jeeze, maybe you've done it. Have you really won?\n\nSomething "
+                   "rumbles in the distance. A blue light begins to glow inside the ruined skull of the "
+                   "demon-spitter.")
+T5TEXT = wrap_text("What now? Looks totally different. Kind of like King Tut's condo. Well, whatever's here can't be "
+                   "any worse than usual. Can it? Or maybe it's best to let sleeping gods lie..")
+T6TEXT = wrap_text("Time for a vacation. You've burst the bowels of hell and by golly you're ready for a break. You "
+                   "mutter to yourself, Maybe someone else can kick Hell's ass next time around. Ahead lies a quiet "
+                   "town, with peaceful flowing water, quaint buildings, and presumably no Hellspawn.\n\nAs you "
+                   "step off the transport, you hear the stomp of a cyberdemon's iron shoe.")
+# Fusion's TNT MINI: its songs (the Mega Drive arrangements, VGM) for its maps; the other maps take the song of the
+# MINI map with the same place in the cycle
+TNT_MINI_SONGS = {1: 'T_SADIST', 2: 'T_SMELLS', 3: 'D_MESSAG', 4: 'T_DEATHB', 5: 'T_MORE', 6: 'T_AGONY', 7: 'T_CHAOS',
+                  8: 'T_BELLY', 9: 'T_SADIST', 10: 'T_INFIN', 11: 'T_ATWILL', 13: 'T_DEATHB', 14: 'T_COLD',
+                  15: 'T_SMELLS'}
 
 
 def die(msg):
@@ -344,7 +399,7 @@ class Converter:
         self.args = args
         self.game = args.game
         self.pc = PCWad(args.pc)
-        if self.game == 'plutonia' and (self.pc.type != 'IWAD' or 'MAP01' not in self.pc.by):
+        if self.game in ('plutonia', 'tnt') and (self.pc.type != 'IWAD' or 'MAP01' not in self.pc.by):
             die('%s is not a Doom II-format IWAD' % args.pc)
         # PLUTEX (build.sh PLUTEX=1, --cart-iwad): the base game is the game's own IWAD with its cart
         # block (tools/make_cartblk.py): the extras that fit go into the block, the rest into RAM
@@ -1036,7 +1091,7 @@ class Converter:
         return lumps
 
     def build(self, out):
-        if self.game == 'plutonia':
+        if self.game in ('plutonia', 'tnt'):
             lumps = self.build_plutonia()
         else:
             lumps = self.build_sigil()
@@ -1044,7 +1099,7 @@ class Converter:
             # the block's own bytes: any other game puts them back from here (d32xr/p_setup.c)
             lumps.append(('CARTPOOL', self.cart['pool']))
         if getattr(self.args, 'cart_keep_out', None):
-            maps = ['MAP%02d' % n for n in range(1, 33)] if self.game == 'plutonia' else \
+            maps = ['MAP%02d' % n for n in range(1, 33)] if self.game in ('plutonia', 'tnt') else \
                    [l['name'] for l in self.pc.L if re.match(r'E[56]M\d$', l['name'])]
             flats = re.findall(r'(?:intermissionFlat|endFlat|borderFlat)\s*=\s*"(\w+)"',
                                next((d for n_, d in lumps if n_ == 'DMAPINFO'), b'').decode('latin1'), re.I)
@@ -1113,14 +1168,22 @@ class Converter:
 
     # ---- The Plutonia Experiment -----------------------------------------------------------------
     def build_plutonia(self):
-        self.map_names = {'MAP%02d' % (n + 1): NAMES[n] for n in range(32)}
+        tnt = self.game == 'tnt'
+        names = TNT_NAMES if tnt else NAMES
+        self.map_names = {'MAP%02d' % (n + 1): names[n] for n in range(32)}
         lumps = []
         pc = self.pc
         lumps.append(('PLAYPAL', pc.by['PLAYPAL']['data']))
         # music
         vdir = os.path.join(self.fusion, 'VGM_PLUTONIA')
         music = {}
-        if os.path.isdir(vdir):
+        if tnt:
+            # TNT: Fusion's TNT MINI songs (its Mega Drive arrangements), the same lumps
+            _, ML = read_wad(os.path.join(self.fusion, 'TNT_MINI.WAD'), '<')
+            mn = [l['name'] for l in ML]
+            for l in ML[mn.index('M_START') + 1:mn.index('M_END')]:
+                music[l['name']] = l['data']
+        elif os.path.isdir(vdir):
             for f in sorted(os.listdir(vdir)):
                 m = re.match(r'(MAP\d\d|TTL|INT|READ)_.*\.ZGM$', f.upper())
                 if m:
@@ -1130,7 +1193,11 @@ class Converter:
         for k in sorted(music):
             lumps.append((k, music[k]))
         lumps.append(('M_END', b''))
-        mus = lambda n: ('P_MAP%02d' % n) if 'P_MAP%02d' % n in music else 'P_MAP01'
+        mini = sorted(TNT_MINI_SONGS)
+        if tnt:
+            mus = lambda n: TNT_MINI_SONGS.get(n) or TNT_MINI_SONGS[mini[(n - 1) % len(mini)]]
+        else:
+            mus = lambda n: ('P_MAP%02d' % n) if 'P_MAP%02d' % n in music else 'P_MAP01'
         # maps the 32X's RAM cannot hold: left out, "next" goes on to the next one that fits
         fits = []
         for n in range(1, 33):
@@ -1142,7 +1209,7 @@ class Converter:
                 fits.append(m)
             else:
                 self.report.append('%s %-22s level %3.0f KB: TOO BIG for the 32X (limit %d KB) - left out'
-                                   % (m, '"%s"' % NAMES[n - 1], kb, self.args.maxlevel))
+                                   % (m, '"%s"' % names[n - 1], kb, self.args.maxlevel))
         def chain(n):
             while n and 'MAP%02d' % n not in fits:
                 n = n + 1 if n < 30 else None
@@ -1155,38 +1222,42 @@ class Converter:
         dm = ['gameinfo', '{',
               '    cdTrackOffset = %d' % cd2['cdTrackOffset']] + \
              ['    %s = %d' % (k, cd2[k]) for k in ('titleCdTrack', 'intermissionCdTrack', 'victoryCdTrack', 'endCdTrack') if cd2.get(k)] + [
-              '    titleMus = "P_TTL"', '    intermissionMus = "P_INT"', '    victoryMus = "P_READ"',
-              '    endMus = "P_READ"', '    borderFlat = "FLAT5_7"', '    titleTime = 16000', '    titlePage = "title"',
-              '    creditsTime = 900', '    creditsPage = "credits1"', '    endText = "%s"' % P4TEXT,
-              '    endFlat = "RROCK17"', '\tendShowCast = 2', '\tstopFireTime = 0', '\ttitleStartPos = 0',
+              '    titleMus = "%s"' % ('T_TNTTLE' if tnt else 'P_TTL'),
+              '    intermissionMus = "%s"' % ('T_LEGION' if tnt else 'P_INT'),
+              '    victoryMus = "%s"' % ('D_BUNNY' if tnt else 'P_READ'), '    endMus = "%s"' % ('D_VICTOR' if tnt else 'P_READ'),
+              '    borderFlat = "%s"' % ('RROCK19' if tnt else 'FLAT5_7'), '    titleTime = 16000', '    titlePage = "title"',
+              '    creditsTime = 900', '    creditsPage = "credits1"', '    endText = "%s"' % (T4TEXT if tnt else P4TEXT),
+              '    endFlat = "%s"' % ('RROCK01' if tnt else 'RROCK17'), '\tendShowCast = 2', '\tstopFireTime = 0', '\ttitleStartPos = 0',
               '\tnoAttractDemo = 1', '}']
         for n in range(1, 33):
             if 'MAP%02d' % n not in fits:
                 continue
             sky = 'sky1' if n <= 11 else 'sky2' if n <= 20 else 'sky3'
             nxt = chain({15: 16, 30: None, 31: 16, 32: 16}.get(n, n + 1))
-            e = ['map "MAP%02d" "%s"' % (n, NAMES[n - 1]), '{', '    sky = "%s"' % sky]
+            e = ['map "MAP%02d" "%s"' % (n, names[n - 1]), '{', '    sky = "%s"' % sky]
             if nxt:
                 e.append('    next = "MAP%02d"' % nxt)
             e += ['    mapnumber = %d' % n, '    music = "%s"' % mus(n)]
             if cd2['maps'].get(n):
                 e.append('    cdTrack = %d' % cd2['maps'][n])
+            tx = (T1TEXT, T2TEXT, T3TEXT, T5TEXT, T6TEXT) if tnt else (P1TEXT, P2TEXT, P3TEXT, P5TEXT, P6TEXT)
             if n == 6:
-                e += ['    intermissionText = "%s"' % P1TEXT, '\tintermissionFlat = "SLIME16"']
+                e += ['    intermissionText = "%s"' % tx[0], '\tintermissionFlat = "SLIME16"']
             if n == 11:
-                e += ['    intermissionText = "%s"' % P2TEXT, '\tintermissionFlat = "RROCK14"']
+                e += ['    intermissionText = "%s"' % tx[1], '\tintermissionFlat = "RROCK14"']
             if n == 20:
-                e += ['    intermissionText = "%s"' % P3TEXT, '\tintermissionFlat = "RROCK11"']
+                e += ['    intermissionText = "%s"' % tx[2], '\tintermissionFlat = "RROCK11"']
             if n == 15:
-                e += ['\tsecretnext = "MAP31"', '\tsecretIntermissionText = "%s"' % P5TEXT]
+                e += ['\tsecretnext = "MAP31"', '\tsecretIntermissionText = "%s"' % tx[3]]
             if n == 31:
-                e += ['\tsecretnext = "MAP32"', '\tsecretIntermissionText = "%s"' % P6TEXT]
+                e += ['\tsecretnext = "MAP32"', '\tsecretIntermissionText = "%s"' % tx[4]]
             if n == 7:
                 e += ['\tmancubiSpecial', '\tarachnoSpecial']
             e.append('}')
             dm += e
         lumps.append(('DMAPINFO', ('\r\n'.join(dm) + '\r\n').encode('latin1')))
-        credits1 = ('ci ^99The Plutonia Experiment\nxi\nr  ^A2Levels\nc  ^A2...\nli Dario Casali\nli Milo Casali\nxi\n'
+        credits1 = ('ci ^99TNT: Evilution\nxi\nr  ^A2Levels\nc  ^A2...\nli Team TNT\nxi\n' if tnt else
+                    'ci ^99The Plutonia Experiment\nxi\nr  ^A2Levels\nc  ^A2...\nli Dario Casali\nli Milo Casali\nxi\n') + (
                     'r  ^A2Published by\nc  ^A2...\nli id Software\nxi\nci ^99id Software is:\nxi\n'
                     'r  ^A2Programmers\nc  ^A2...\nli John Carmack\nli John Romero\nli Dave Taylor\nxi\n'
                     'r  ^A2Artists\nc  ^A2...\nli Adrian Carmack\nli Kevin Cloud\nxi\nr  ^A2Music/FX\nc  ^A2...\n'
@@ -1348,7 +1419,7 @@ def write_pwad(path, lumps):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('--game', choices=('plutonia', 'sigil', 'sigil2'), default='plutonia')
+    ap.add_argument('--game', choices=('plutonia', 'tnt', 'sigil', 'sigil2'), default='plutonia')
     ap.add_argument('--pc', required=True, nargs='+', help='the PC IWAD (and PWADs on top)')
     ap.add_argument('--title', help='SIGIL: the title picture')
     ap.add_argument('--tex-image', action='append', help='NAME[,NAME]=file[@x0,y0,x1,y1]: textures drawn '

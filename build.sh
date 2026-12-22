@@ -205,6 +205,18 @@ if [ -f "$DATA/plutonia.wad" ] && [ -z "$ROMMAPS" ]; then
     || { tail -20 "$HERE/build/plutonia_log.txt"; echo "*** PLUTONIA.WAD failed"; exit 1; }
   tail -1 "$HERE/build/plutonia_log.txt"
 fi
+# TNT: Evilution, all 32 maps (22 Dec 2026, the owner: "Lets add TNT Evo Full"): TNT_EVILUTION.WAD from your
+# data/tnt.wad (Final Doom), converted as PLUTONIA.WAD is (tools/make_game.py --game tnt); the RAM per map estimated
+# from the map's size (no measured budgets yet); Fusion's TNT MINI stays on the menu beside it
+if [ -f "$DATA/tnt.wad" ] && [ -z "$ROMMAPS" ]; then
+  echo "==> TNT_EVILUTION.WAD (from data/tnt.wad)"
+  PK="$(ls "$DATA"/hires/*.pk3 2>/dev/null | head -1)"; [ "${HIRES:-1}" = 0 ] && PK=""
+  python3 "$HERE/tools/make_game.py" --game tnt --pc "$DATA/tnt.wad" --base "$DATA/doom32xf.wad" --fusion "$DATA/fusion" \
+          ${PK:+--hires "$PK"} ${PAIN:+--keep-pain} ${TNT_BUDGETS:+--budgets "$TNT_BUDGETS"} \
+          --out "$DISC/TNT_EVILUTION.WAD" --report "$HERE/build/tnt_report.txt" > "$HERE/build/tnt_log.txt" \
+    || { tail -20 "$HERE/build/tnt_log.txt"; echo "*** TNT_EVILUTION.WAD failed"; exit 1; }
+  tail -1 "$HERE/build/tnt_log.txt"
+fi
 # SIGIL / SIGIL II (README "SIGIL"): episodes 5 / 6 on top of your doom.wad, music = the disc's CD audio
 rm -f "$HERE"/build/rom_sigil*.wad
 # the first of these files that exists, in the order given (ls would sort them)
