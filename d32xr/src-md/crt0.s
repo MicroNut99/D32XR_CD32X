@@ -604,7 +604,11 @@ no_cmd:
 .ifdef CD32X_BRAMSAVE
         dc.w    sram_commit_req - prireqtbl  /* 15: BRAMSAVE - the save into the Sega CD's backup RAM */
 .else
+.ifdef CARTX
+        dc.w    x7_commit_req - prireqtbl    /* 15: CARTX - the save into DOOM32X.SAV on the SD card */
+.else
         dc.w    no_cmd - prireqtbl
+.endif
 .endif
 .ifdef CD32X_PLUTEX
         dc.w    cart_write - prireqtbl       /* 16: PLUTEX - the frame buffer into the cart */
@@ -656,6 +660,33 @@ handle_sec_req:
         move.w  #0,0xA15124         /* done */
         bra     main_loop
 
+.ifdef CARTX
+| CARTX (the X7, 22 Dec 2026): the save is DOOM32X.SAV on the SD card, a sector at a time in RAM (sd_fs.c): the
+| X7's own save area does not survive a power-off (X7 probe, run 7A08).  Commands 1 and 2 a byte, 15 the file
+x7_commit_req:
+        jsr     x7_sav_commit
+        move.w  #0,0xA15120         /* done */
+        bra     main_loop
+read_sram:
+        moveq   #0,d0
+        move.w  0xA15122,d0         /* COMM2 holds offset */
+        move.l  d0,-(sp)
+        jsr     x7_sav_rd
+        addq.l  #4,sp
+        move.w  d0,0xA15122         /* COMM2 holds return byte */
+        move.w  #0,0xA15120         /* done */
+        bra     main_loop
+write_sram:
+        andi.l  #0xFF,d0            /* the byte: COMM0's low half */
+        move.l  d0,-(sp)
+        moveq   #0,d0
+        move.w  0xA15122,d0         /* COMM2 holds offset */
+        move.l  d0,-(sp)
+        jsr     x7_sav_wr
+        addq.l  #8,sp
+        move.w  #0,0xA15120         /* done */
+        bra     main_loop
+.else
 read_sram:
 .ifdef CD32X_BRAMSAVE
 | CD32X BRAMSAVE (build.sh BRAMSAVE=1, the owner's 4 MB cart DOOM disc, 28 Oct 2026): the save is a file in
@@ -1023,6 +1054,7 @@ exit_wr_sram:
         move.w  #0,0xA15120         /* done */
         move.w  #0x2000,sr          /* enable ints */
         bra     main_loop
+.endif  /* CARTX */
 
 .ifdef CD32X_PLUTEX
 | PLUTEX (build.sh PLUTEX=1, d32xr/p_setup.c): command 16 - COMM8 bytes the SH2 left in the frame buffer
@@ -1081,6 +1113,14 @@ cart_write:
         bra     main_loop
 .endif
 
+.ifdef CARTX
+| CARTX (the X series): no MegaSD either (tools/build_game.sh leaves megasd.c out)
+        .global MegaSD_PlayCDTrack, MegaSD_PauseCD, MegaSD_SetCDVolume
+MegaSD_PlayCDTrack:
+MegaSD_PauseCD:
+MegaSD_SetCDVolume:
+        rts
+.endif
 .ifdef CD32X
 | CD32X: megasd.c is not linked (src-md/Makefile); its CD music calls are reached only when a
 | MegaSD reported CD tracks (megasd_num_cdtracks), which never happens here
@@ -1289,8 +1329,8 @@ start_music:
         move.w  #0,0xA15120         /* done (continue asycnronously) */
 05:
 .endif
-| CARTX (the X7): the music's place is looked up in the cart with both SH2s parked (sd_fs.c rfs_music, sh2_wait), so the
-| SH2 must still be waiting on this command meanwhile: "done" for a looping track comes after (cartx_vgm_ok)
+| CARTX (the X series): the song is read from the SD card with both SH2s parked (vgm.c, sh2_wait uses COMM0 / COMM2), so
+| the SH2 must still be waiting on this command meanwhile: "done" for a looping track comes after (cartx_vgm_ok)
         /* we read VGM from CD */
         lea     vgm_lzss_buf,a1
         move.l  a1,-(sp)

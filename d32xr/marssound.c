@@ -78,7 +78,11 @@ static void S_CDPlayStarted(int track, int looping)
    68000: src-md/sd_fs.c ram_sfxbank). Its commands are reads of cart 0x3FFC00 + 2b; its status words at 0x3FFE00. On top
    of the Sega CD's sounds: true stereo, far sounds muffled, the pitch varied a little, the room's echo. */
 #define FX_CART(o)  (*(volatile uint16_t *)(0x22000000 + (o)))
+#ifdef CARTX
+#define fx_avail 0	/* CARTX (the X series): no FPGA sound core - its status address is the game's own data here */
+#else
 static VINT fx_avail = 0;
+#endif
 static uint16_t fx_pitch[SFXCHANNELS];
 static int fx_room = -1, fx_mix = -1;
 static void fx_b(int b) { (void)FX_CART(0x3FFC00 + 2 * b); }
@@ -282,11 +286,13 @@ void S_Init(void)
 	// check if CD is available, reset the driver option if not
 	mcd_avail = S_CDAvailable() & 0x1;
 #ifdef CARTSD
+#ifndef CARTX
 	fx_avail = fx_probe();
 #ifdef FXDIAG_PROBEONLY             /* (V5 locked on the console with the core: which part?) the core's status read, nothing else */
 	fx_avail = 0;
 #endif
 	if (fx_avail) fx_alloff();
+#endif
 #endif
 	if (!mcd_avail)
 		sfxdriver = sfxdriver_auto;

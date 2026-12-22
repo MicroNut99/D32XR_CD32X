@@ -114,6 +114,48 @@ void scd_upload_buf(uint16_t buf_id, const uint8_t *data, uint32_t data_len)
     write_byte(0xA1200E, 0x00); // acknowledge receipt of command result
 }
 
+#ifdef CARTX
+/* CARTX (build.sh CARTX=1, 22 Dec 2026): the effects from SOUNDS.WAD on the EverDrive's SD card, so no disc is needed.
+   (The Sub-CPU's own command K reads them from the disc in the drive, and with none it never answers again.)  Each
+   sound is read into the 68000's bank of Word RAM, then command B has the Sub-CPU copy it into PRG RAM; command E after
+   it answers only when that copy is done and the banks have changed over, so the next sound goes to the right bank */
+extern int32_t sd_open(const char *name);
+extern int32_t sd_read(int id, int32_t pos, void *dst, int32_t len);
+extern uint8_t sd_nobump;
+extern uint8_t vgm_lzss_buf[];
+
+void scd_upload_buf_fileofs(uint16_t buf_id, int numsfx, const uint8_t *data)
+{
+    int i, n = mystrlen((char *)data) + 1;
+    int id = sd_open((const char *)data);
+    volatile uint16_t *tab = (volatile uint16_t *)(((uintptr_t)data + n + 3) & ~3);
+    uint32_t *ol = (uint32_t *)vgm_lzss_buf;        /* the offsets and lengths, out of the frame buffer (no music yet) */
+
+    if (id < 0)
+        return;
+    for (i = 0; i < numsfx * 2; i++)
+        ol[i] = (uint32_t)tab[i * 2] << 16 | tab[i * 2 + 1];
+
+    sd_nobump = 1;
+    for (i = 0; i < numsfx; i++) {
+        int32_t len = (int32_t)ol[i * 2 + 1];
+        if (len <= 0 || len > 0x18000 || sd_read(id, (int32_t)ol[i * 2], (void *)SCD_PCM_WORDRAM, len) != len)
+            continue;
+        write_word(0xA12010, buf_id + i);
+        write_word(0xA12012, 0);        /* copy data mode */
+        write_long(0xA12014, 0x0C0000); /* word ram on CD side (in 1M mode) */
+        write_long(0xA12018, len);
+        wait_do_cmd('B');
+        wait_cmd_ack();
+        write_byte(0xA1200E, 0x00);
+        write_byte(0xA12010, 0);
+        wait_do_cmd('E');
+        wait_cmd_ack();
+        write_byte(0xA1200E, 0x00);
+    }
+    sd_nobump = 0;
+}
+#else
 void scd_upload_buf_fileofs(uint16_t buf_id, int numsfx, const uint8_t *data)
 {
     int filelen;
@@ -135,6 +177,7 @@ void scd_upload_buf_fileofs(uint16_t buf_id, int numsfx, const uint8_t *data)
     wait_cmd_ack();
     write_byte(0xA1200E, 0x00); // acknowledge receipt of command result
 }
+#endif
 
 uint8_t scd_play_src(uint8_t src_id, uint16_t buf_id, uint16_t freq, uint8_t pan, uint8_t vol, uint8_t autoloop)
 {

@@ -58,6 +58,9 @@ void sd_diag(uint16_t c)
 
 extern void sd_park(void);              /* crt0.s: both SH2s wait in SDRAM (sh2_wait) */
 extern void sd_unpark(void);            /* crt0.s: sh2_cont */
+#ifdef CARTX
+extern void bump_fm(void);              /* crt0.s: the FM music's buffer filled */
+#endif
 
 uint16_t sd_diagw[4];                   /* the probe's raw words (crt0.s read_cdstate -> COMM8, COMM12; gs_main.c shows them) */
 uint16_t sd_ok = 0;                     /* 2 when the folder was found: read_cdstate ORs it into the state */
@@ -84,10 +87,12 @@ static void ed_cmd(uint8_t c) SD_ATTR;
 static void ed_flush(void) SD_ATTR;
 static int ed_status(void) SD_ATTR;
 static int ed_finfo(const char *p, int32_t *size) SD_ATTR;
+#ifndef CARTX
 static int ram_probe(int32_t *size) SD_ATTR;
 static int ram_finfo(int32_t *size) SD_ATTR;
 static int ram_select(int reopen, int32_t pos) SD_ATTR;
 static int ram_block(uint8_t *d, uint16_t n) SD_ATTR;
+#endif
 static int ram_tomem(uint32_t dest, uint32_t max) SD_ATTR;
 
 static void put16(uint16_t v) { ED_DATA = (uint8_t)(v >> 8); ED_DATA = (uint8_t)v; }
@@ -200,218 +205,154 @@ static int ed_finfo(const char *p, int32_t *size)
 
 /* ---- with RV = 1, in work RAM: sd_path is the file (sd_make_path, before) ---- */
 #ifdef CARTX
-/* CARTX (build.sh CARTX=1, 22 Dec 2026, the owner: DOOM on the Mega EverDrive X7 with no Sega CD): the X series has no
-   MCU that reads files for the game (SDCard-DeepStorage xseries/), so the files are packed into the ROM itself, after
-   the game's 4 MB (tools/make_romfs.py), and read here by the 68000 through the mapper's window 1 (cart 0x080000-0x0FFFFF,
-   CTRL1 = the 512 KB bank) with RV = 1, both SH2s parked - as the X7 probe (run 7A07) read and checked banks on the
-   console.  The same sd_* calls as the SD card's, so scd_fs.c / scd.c / crt0.s are the CARTSD build's.
-   The table (rfs_base): 'RFS1', the count (32 bits), then per file 24 bytes of name (0-padded), the cart offset and the
-   size (32 bits each, big-endian). */
-/* the table: at the start of the first 512 KB bank after the game (bank 8 or later: with the SSF mapper the game
-   itself reaches past 4 MB, tools/make_romfs.py); banks 8-27 are looked at */
-static uint32_t rfs_base;
-#define RFS_MAX      24
-#define RFS_NAMELEN  24
-static char rfs_name[RFS_MAX][RFS_NAMELEN];
-static uint32_t rfs_off[RFS_MAX], rfs_len[RFS_MAX];
-static int16_t rfs_n = -1;
-static int sd_make_path(const char *name);
-static void rfs_mu_load(void);
-static uint32_t rfs_cur_off, rfs_cur_len, rfs_cur_pos;
-static uint16_t rfs_bank_now;
+#include "x7_sd.h"
 
-/* window 1 to the bank of cart offset a; the byte there (RV = 1) */
-static uint8_t rfs_byte(uint32_t a) SD_ATTR;
-static uint8_t rfs_byte(uint32_t a)
-{
-    uint16_t bank = (uint16_t)(a >> 19);
-    if (bank != rfs_bank_now) {
-        *(vu16 *)0xA130F0 = 0xC000;     /* P + X (the X7: "set in case the game uses the 32X") */
-        *(vu16 *)0xA130F2 = bank;       /* CTRL1 */
-        rfs_bank_now = bank;
-    }
-    return *(volatile uint8_t *)(0x080000UL + (a & 0x7FFFFUL));
-}
-static uint32_t rfs_long(uint32_t a) SD_ATTR;
-static uint32_t rfs_long(uint32_t a)
-{
-    return (uint32_t)rfs_byte(a) << 24 | (uint32_t)rfs_byte(a + 1) << 16 | (uint32_t)rfs_byte(a + 2) << 8 | rfs_byte(a + 3);
-}
-/* window 1 back to bank 1 (the game's own) */
-static void rfs_done(void) SD_ATTR;
-static void rfs_done(void)
-{
-    *(vu16 *)0xA130F0 = 0xC000;
-    *(vu16 *)0xA130F2 = 1;
-    rfs_bank_now = 1;
-}
+/* The save (D32XR's 10 slots of 200 bytes) is DOOM32X.SAV on the card (tools/make_x7sav.py): the X7's own save area does
+   not survive a power-off (the X7 probe, run 7A08).  Two copies of 4 sectors, each "D32XSAV1", the sector's place (0-3),
+   the sum of its data, 500 bytes of data; one sector at a time is in RAM.  The file is never made or moved, the FAT
+   never written: only a sector that carries the magic already is written over. */
+#define X7_SAVLEN  2000
+#define X7_SAVSECS 8
 
-/* sd_path's file in the table: its index, else -1 (the folder part of sd_path left out) */
-static int rfs_find(void) SD_ATTR;
-static int rfs_find(void)
+uint8_t sd_nobump = 0;          /* the music's own load (vgm.c): bump_fm would read a half-filled buffer */
+static uint32_t x_sav[X7_SAVSECS];      /* DOOM32X.SAV's sectors on the card; 0: no file - nothing is saved */
+static uint16_t x_sb[256];              /* the sector in RAM: 6 words, 500 bytes */
+static uint8_t x_sk = 0xFF;     /* which (0-3), 0xFF none */
+static uint8_t x_sdirty;
+static char x_savname[] = "DOOM32X.SAV";
+static char x_sndname[] = "SOUNDS.WAD";
+static uint16_t x_magic[4] = { 0x4433, 0x3258, 0x5341, 0x5631 };      /* D32XSAV1 */
+
+/* sd_path's last part */
+static const char *x_file(void)
 {
     const char *n = sd_path;
-    int i, j;
+    int i;
     for (i = 0; sd_path[i]; i++)
-        if (sd_path[i] == '/')
-            n = &sd_path[i + 1];
-    for (i = 0; i < rfs_n; i++) {
-        for (j = 0; j < RFS_NAMELEN; j++) {
-            char a = n[j], b = rfs_name[i][j];
-            if (a >= 'a' && a <= 'z') a -= 32;
-            if (b >= 'a' && b <= 'z') b -= 32;
-            if (a != b)
-                break;
-            if (!a)
-                return i;
-        }
-    }
-    return -1;
+        if (sd_path[i] == '/') n = &sd_path[i + 1];
+    return n;
 }
 
-static int ram_probe(int32_t *size)
+/* where DOOM32X.SAV's sectors are */
+static void x_savfind(void)
 {
-    uint16_t sr;
-    int i, j, r = -1;
-    RV_ON(sr);
-    rfs_bank_now = 0xFFFF;
-    for (rfs_base = 8UL << 19; rfs_base < 28UL << 19; rfs_base += 1UL << 19)
-        if (rfs_long(rfs_base) == 0x52465331UL)         /* 'RFS1' */
-            break;
-    sd_diagw[0] = (uint16_t)(rfs_base >> 16);
-    sd_diagw[1] = (uint16_t)rfs_long(rfs_base);
-    if (rfs_base < 28UL << 19) {
-        uint32_t n = rfs_long(rfs_base + 4);
-        if (n > RFS_MAX)
-            n = RFS_MAX;
-        for (i = 0; i < (int)n; i++) {
-            uint32_t e = rfs_base + 8 + (uint32_t)i * 32;
-            for (j = 0; j < RFS_NAMELEN; j++)
-                rfs_name[i][j] = (char)rfs_byte(e + j);
-            rfs_name[i][RFS_NAMELEN - 1] = 0;
-            rfs_off[i] = rfs_long(e + 24);
-            rfs_len[i] = rfs_long(e + 28);
-        }
-        rfs_n = (int16_t)n;
-        rfs_mu_load();
-        i = rfs_find();
-        if (i >= 0) {
-            *size = (int32_t)rfs_len[i];
-            r = 0;
-        }
+    uint16_t k;
+    for (k = 0; k < X7_SAVSECS; k++) x_sav[k] = 0;
+    if (x_find(x_dir, x_savname, 0) == 0 && xn_size >= X7_SAVSECS * 512UL) {
+        xf_first = xn_clu; xe_n = 0;
+        for (k = 0; k < X7_SAVSECS; k++) x_sav[k] = x_map(k);
+        xe_n = 0;
     }
-    sd_diagw[2] = (uint16_t)rfs_n;
-    rfs_done();
-    RV_OFF(sr);
+    x_sk = 0xFF;
+}
+
+/* x_sb is a whole sector of the save, place k */
+static int x_savok(uint16_t k)
+{
+    uint16_t i, sum = 0;
+    for (i = 0; i < 4; i++) if (x_sb[i] != x_magic[i]) return 0;
+    for (i = 6; i < 256; i++) sum += x_sb[i];
+    return x_sb[4] == k && x_sb[5] == sum;
+}
+
+/* sector k (0-3) of the save into x_sb: its first copy, or the second when that one is damaged, or empty */
+static void ram_savget(uint16_t k)
+{
+    uint16_t c, i;
+    int ok = 0;
+    for (c = 0; c < X7_SAVSECS && !ok; c += 4)
+        if (x_sav[c + k] && g_words(x_sav[c + k], 0, x_sb, 256) == 0)
+            ok = x_savok(k);
+    if (!ok) for (i = 0; i < 256; i++) x_sb[i] = 0;
+    x_sk = (uint8_t)k;
+    x_sdirty = 0;
+}
+
+/* x_sb to both of its copies on the card; 0 = saved */
+static int ram_savput(void)
+{
+    uint16_t h[4], c, i, sum = 0;
+    int r = -1, bad;
+    if (x_sk > 3)
+        return -1;
+    for (i = 0; i < 4; i++) x_sb[i] = x_magic[i];
+    for (i = 6; i < 256; i++) sum += x_sb[i];
+    x_sb[4] = x_sk;
+    x_sb[5] = sum;
+    for (c = 0; c < X7_SAVSECS; c += 4) {
+        uint32_t l = x_sav[c + x_sk];
+        if (!l || g_words(l, 0, h, 4)) continue;
+        for (i = 0, bad = 0; i < 4; i++) if (h[i] != x_magic[i]) bad = 1;
+        if (!bad && g_write(l, x_sb) == 0) r = 0;
+    }
+    x_sdirty = 0;
     return r;
 }
 
-static int ram_finfo(int32_t *size)
+/* (the PRO's client has these in work RAM; here they run from the cart) */
+static int x7_probe(int32_t *size)
 {
-    int i = rfs_find();                 /* (the table is in work RAM) */
-    if (i < 0)
-        return 4;                       /* (FatFs' FR_NO_FILE) */
-    *size = (int32_t)rfs_len[i];
-    return 0;
+    int r;
+    sd_diagw[0] = 0x5837;               /* X7 */
+    r = x_init();
+    if (r) r = x_init();
+    if (!r) {
+        r = x_mount();
+        if (!r) {
+            if (x_find(x_dir, x_sndname, 0) == 0 && xn_size >= 0x8000) {
+                x_calibrate(x_lba(xn_clu));
+                x_cinit();
+                x_ctest(x_lba(xn_clu));
+            }
+            x_savfind();
+            r = x_find(x_dir, x_file(), 0);
+            if (!r) *size = (int32_t)xn_size;
+        }
+    }
+    sd_diagw[1] = (uint16_t)r;
+    sd_diagw[2] = (uint16_t)(x_hc << 8 | x_fast);
+    sd_diagw[3] = (uint16_t)(x_cbanks << 8 | 1u << x_spc);
+    g_close();
+    return r ? -1 : 0;
 }
 
-static int ram_select(int reopen, int32_t pos)
+static int x7_finfo(int32_t *size)
 {
+    int r = x_find(x_dir, x_file(), 0);
+    if (!r) *size = (int32_t)xn_size;
+    return r;
+}
+
+static int x7_select(int reopen, int32_t pos)
+{
+    int r = 0;
     if (reopen) {
-        int i = rfs_find();
-        if (i < 0)
-            return 4;
-        rfs_cur_off = rfs_off[i];
-        rfs_cur_len = rfs_len[i];
-        rfs_cur_pos = 0;
+        r = x_find(x_dir, x_file(), 0);
+        xf_first = xn_clu;
+        xe_n = 0;
+        xf_pos = 0;
     }
     if (pos >= 0)
-        rfs_cur_pos = (uint32_t)pos;
-    return 0;
+        xf_pos = (uint32_t)pos;
+    return r;
 }
 
-/* n (<= 512) bytes of the open file into the 32X's frame buffer (as words, fb_byte for an odd one): 0 = done */
-static int ram_block(uint8_t *d, uint16_t n)
+/* n (<= 512) bytes of the open file straight into d: 0 = done; a read that fails is tried once more from the start */
+static int x7_block(uint8_t *d, uint16_t n)
 {
-    uint16_t sr;
-    uint32_t a = rfs_cur_off + rfs_cur_pos;
-    if (rfs_cur_pos + n > rfs_cur_len)
-        return -1;
-    RV_ON(sr);
-    rfs_bank_now = 0xFFFF;
-    if ((uintptr_t)d & 1) {
-        fb_byte(d++, rfs_byte(a++));
-        n--;
+    int r = x_read(xf_pos, d, n);
+    if (r) {
+        g_close();
+        r = x_init();
+        if (!r) r = x_read(xf_pos, d, n);
     }
-    for (; n > 1; n -= 2, d += 2, a += 2) {
-        uint8_t hi = rfs_byte(a);
-        *(volatile uint16_t *)d = (uint16_t)(hi << 8 | rfs_byte(a + 1));
-    }
-    if (n)
-        fb_byte(d++, rfs_byte(a++));
-    rfs_done();
-    RV_OFF(sr);
-    rfs_cur_pos = a - rfs_cur_off;
-    return 0;
+    if (!r) xf_pos += n;
+    return r;
 }
-
-/* the FM music (vgm.c CARTX): X7MUMAP.BIN (tools/make_romfs.py) gives, for every music lump of this ROM's WADs, its
-   cart offset in the WAD's copy and the cart offset of the same music in the IWAD's X7MUSIC block (tools/add_sounds.py),
-   which the 68000 can read without the SH2s stopping.  Read into work RAM by sd_probe (the SH2s parked then): the
-   lookup itself runs while an SH2 waits on start_music, when parking them again would never be answered (ares, 22 Dec
-   2026: the game stayed black). */
-#define RFS_MUMAX 64
-static uint32_t rfs_mu_key[RFS_MUMAX], rfs_mu_at[RFS_MUMAX];
-static int16_t rfs_mu_n = 0;
-static void rfs_mu_load(void) SD_ATTR;
-static void rfs_mu_load(void)
-{
-    static char mname[] = "X7MUMAP.BIN";
-    int m, j;
-    uint32_t k, n;
-    for (m = 0; m < rfs_n; m++) {
-        for (j = 0; mname[j] && rfs_name[m][j] == mname[j]; j++)
-            ;
-        if (!mname[j] && !rfs_name[m][j])
-            break;
-    }
-    if (m >= rfs_n)
-        return;
-    n = rfs_len[m] / 8;
-    if (n > RFS_MUMAX)
-        n = RFS_MUMAX;
-    for (k = 0; k < n; k++) {
-        rfs_mu_key[k] = rfs_long(rfs_off[m] + k * 8);
-        rfs_mu_at[k] = rfs_long(rfs_off[m] + k * 8 + 4);
-    }
-    rfs_mu_n = (int16_t)n;
-}
-
-uint32_t rfs_music(const char *name, int32_t offset, int32_t length)
-{
-    int f, k;
-    uint32_t key;
-    (void)length;
-    if (!sd_ok || rfs_mu_n <= 0 || !sd_make_path(name))
-        return 0;
-    f = rfs_find();
-    if (f < 0)
-        return 0;
-    key = rfs_off[f] + (uint32_t)offset;
-    for (k = 0; k < rfs_mu_n; k++)
-        if (rfs_mu_key[k] == key)
-            return rfs_mu_at[k];
-    return 0;
-}
-
-static char sd_bankfile[] = "SFXBANK.BIN";
-uint16_t sd_bank_st = 0xFFFF;
-/* no FPGA sound core on the X series: nothing to copy */
-static int ram_tomem(uint32_t dest, uint32_t max)
-{
-    (void)dest; (void)max;
-    return 0x100;
-}
+#define ram_probe  x7_probe
+#define ram_finfo  x7_finfo
+#define ram_select x7_select
+#define ram_block  x7_block
 #else
 
 /* the MCU there, the card mounted, sd_path's size: 0, else -1.  V1F: the first status after the game starts may not
@@ -576,6 +517,11 @@ static int sd_make_path(const char *name)
    read_cdstate gives it (the data track 1 and MUS02.BIN on until the first missing), 0 for none */
 uint16_t sd_mus_tracks = 0;
 uint16_t sd_mus_st = 0xFFFF;            /* (for a diagnostic) */
+#ifdef CARTX
+/* CARTX (the X series): no FPGA to play them */
+uint16_t sd_music(uint32_t track) { (void)track; return 0; }
+uint16_t sd_sfxpack(uint32_t n) { (void)n; return 0; }
+#else
 static char sd_musname[] = "MUS00.BIN";
 static void sd_mus_name(int n) { sd_musname[3] = (char)('0' + n / 10); sd_musname[4] = (char)('0' + n % 10); sd_make_path(sd_musname); }
 
@@ -625,6 +571,8 @@ uint16_t sd_sfxpack(uint32_t n)
     return r ? 0 : 0x5342;
 }
 
+#endif
+
 /* once: is there an MCU, and the folder's DIR.BIN?  sd_ok = 2 if so */
 uint16_t sd_probe(void)
 {
@@ -639,12 +587,14 @@ uint16_t sd_probe(void)
     DIAG(0x0E0E);                       /* magenta: both SH2s parked */
     if (ram_probe(&size) == 0 && size > 0)
         sd_ok = 2;
+#ifndef CARTX
     if (sd_ok) {                        /* the FPGA's sounds (fpga/doomsfx): harmless without its core */
         sd_make_path(sd_bankfile);
         sd_bank_st = (uint16_t)ram_tomem(0x800000UL, 0x200000UL);
         sd_open_now = -1;
         sd_mus_count();
     }
+#endif
     DIAG(sd_ok ? 0x0EE0 : 0x000E);      /* cyan: DIR.BIN found / red: not found */
     sd_unpark();
     DIAG(sd_ok ? 0x00E0 : 0x0006);      /* green: the SH2s running again (dark red: without the card) */
@@ -742,10 +692,58 @@ int32_t sd_read(int id, int32_t pos, void *dst, int32_t len)
         d += n;
         done += n;
         sd_pos_now += n;
+#ifdef CARTX
+        if (!sd_nobump && !(done & 0x7FF))      /* the FM music goes on while a level loads */
+            bump_fm();
+#endif
     }
     sd_unpark();
     return done;
 }
+
+#ifdef CARTX
+/* crt0.s read_sram / write_sram / x7_commit_req (commands 1, 2, 15) */
+static void sav_at(uint16_t k)
+{
+    if (k == x_sk)
+        return;
+    if (x_sdirty)
+        (void)ram_savput();
+    ram_savget(k);
+}
+
+uint16_t x7_sav_rd(uint32_t off)
+{
+    uint16_t k, r;
+    if (off >= X7_SAVLEN || !sd_probe())
+        return 0;
+    k = (uint16_t)off / 500;
+    if (k != x_sk) { sd_park(); sav_at(k); sd_unpark(); }
+    r = ((uint8_t *)x_sb)[12 + (uint16_t)off % 500];
+    return r;
+}
+
+void x7_sav_wr(uint32_t off, uint32_t v)
+{
+    uint16_t k;
+    uint8_t *p;
+    if (off >= X7_SAVLEN || !sd_probe())
+        return;
+    k = (uint16_t)off / 500;
+    if (k != x_sk) { sd_park(); sav_at(k); sd_unpark(); }
+    p = (uint8_t *)x_sb + 12 + (uint16_t)off % 500;
+    if (*p != (uint8_t)v) { *p = (uint8_t)v; x_sdirty = 1; }
+}
+
+void x7_sav_commit(void)
+{
+    if (!x_sdirty)
+        return;
+    sd_park();
+    (void)ram_savput();
+    sd_unpark();
+}
+#endif
 
 /* the folder's listing for the root ("/"), as the Sega CD's ReadDir gives it: (length << 32) | entries.
    buf holds the path on entry (the 32X's frame buffer), the listing after. */

@@ -56,6 +56,10 @@ int main(void)
        0xA130xx registers, where the 8 / 16 MB RAM cart keeps its page latches */
     megasd_ok = 0;
     everdrive_ok = 0;
+#elif defined(CARTX)
+    /* CARTX (the X series): this ROM is for that cart only, nothing to look for (its mapper: crt0.s) */
+    megasd_ok = 0;
+    everdrive_ok = 1;
 #else
     megasd_ok = InitMegaSD();
     everdrive_ok = 0;

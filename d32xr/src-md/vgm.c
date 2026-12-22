@@ -205,6 +205,11 @@ int vgm_preread(int length)
     return r;
 }
 
+#ifdef CARTX
+extern uint8_t sd_nobump;
+extern int32_t sd_open(const char *name);
+extern int32_t sd_read(int id, int32_t pos, void *dst, int32_t len);
+#endif
 void *vgm_cache_scd(const char *name, int offset, int length)
 {
     int64_t lo;
@@ -212,25 +217,27 @@ void *vgm_cache_scd(const char *name, int offset, int length)
     int flength, foffset;
     uint8_t *ptr;
 
-#ifdef CARTX
-    /* CARTX (the X7): the music is in the cart already, its every lump once in the IWAD's X7MUSIC block (sd_fs.c
-       rfs_music); the 68000 reads it through its 0x900000 window, the block's 1 MB of the cart chosen in 0xA15104 */
-    {
-        extern uint32_t rfs_music(const char *name, int32_t offset, int32_t length);
-        uint32_t a = rfs_music(name, offset, length);
-        (void)lo; (void)blk; (void)blks; (void)flength; (void)foffset; (void)ptr;
-        if (!a)
-            return NULL;
-        *(volatile uint16_t *)0xA15104 = (uint16_t)(a >> 20);
-        return (void *)(0x900000UL + (a & 0xFFFFFUL));
-    }
-#endif
 #ifdef CARTSD
     /* CARTSD: no Sega CD, so no Word RAM to keep a disc WAD's FM music in - crt0.s start_music plays nothing
        (the CD music option plays MD+'s tracks) */
     if (!cd_ok)
         return NULL;
 #endif
+#ifdef CARTX
+    /* CARTX (the X series): the song's lump from the WAD on the SD card, straight into the 68000's bank of Word RAM - the
+       Sub-CPU's file commands read a disc, and with none in the drive they never answer */
+    (void)lo; (void)blk; (void)blks; (void)flength; (void)foffset;
+    blk = sd_open(name);
+    if (blk < 0 || length <= 0 || length > 0x20000 - VGM_WORDRAM_OFS)
+        return NULL;
+    ptr = MD_WORDRAM_VGM_PTR;
+    scd_switch_to_bank(1);      /* (the 68000's side is then the bank the copy below reads first) */
+    sd_nobump = 1;              /* the song itself loads: nothing plays from the buffer meanwhile (sd_fs.c sd_read) */
+    blks = sd_read(blk, offset, ptr, length);
+    sd_nobump = 0;
+    if (blks != length)
+        return NULL;
+#else
     lo = scd_open_file(name);
     if (lo < 0)
         return NULL;
@@ -246,6 +253,7 @@ void *vgm_cache_scd(const char *name, int offset, int length)
     // store a copy in both banks
     scd_switch_to_bank(0);
     scd_read_sectors(MCD_WORDRAM_VGM_PTR, blk + foffset, blks, NULL);
+#endif
 
     // copy data from WORD RAM bank 0 to bank 1
     for (offset = 0; offset < length; )

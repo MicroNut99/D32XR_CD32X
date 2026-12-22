@@ -46,6 +46,17 @@ extern void *dma_to_32x(void *, const void *, size_t, int);
 extern int scd_stream_cd(int lba, int length);
 extern void scd_stream_cmd(char cmd);
 
+#ifdef CARTX
+/* CARTX (the X series): the video streams from a disc through the Sub-CPU, which never answers with none in the drive.
+   Until it can come from the SD card: the end of the file at once */
+void scd_play_roq(volatile short *commreg, int gfh_offset, int gfh_length)
+{
+    (void)gfh_offset; (void)gfh_length;
+    while (*commreg && !(*commreg & 16))
+        if (*commreg & 1)
+            *commreg = (short)((*commreg | 12) & ~1);
+}
+#else
 void scd_play_roq(volatile short *commreg, int gfh_offset, int gfh_length)
 {
     int wram_rem, wram_ofs;
@@ -195,3 +206,4 @@ done:
 
     scd_stream_cmd(-1); // EOS
 }
+#endif

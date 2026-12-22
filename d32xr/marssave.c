@@ -296,7 +296,7 @@ void ReadEEProm(void)
 	   music starts as CD audio: MD+'s tracks (reset to FM below when there is no MD+) */
 	musictype = mustype_cd;
 #else
-	/* (CARTX, the X7: the FM music is in the cart, src-md/vgm.c) */
+	/* (CARTX, the X series: a Sega CD is there, the FM music goes through its Word RAM, src-md/vgm.c) */
 	musictype = mustype_fm;
 #endif
 	alwaysrun = 0;
