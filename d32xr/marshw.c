@@ -1086,7 +1086,15 @@ void pri_vbi_handler(void)
 {
 	mars_vblank_count++;
 
+#ifdef CARTSD
+	/* CARTSD V8 (the console, V7: the intermission's picture in wrong colours until the next level): the palette is read
+	   from the cart, and this interrupt also comes while the SH2 is parked in its command interrupt (COMM0 = 0xA55A,
+	   src-md/crt0.s sh2_wait) - when the 68000 has the cart (RV = 1) for the SD card: the intermission's PLAYPALS, then its
+	   music copied (MUSnn.BIN). The upload waits for a vblank after the park. */
+	if (mars_newpalette && *(volatile unsigned short *)&MARS_SYS_COMM0 != 0xA55A)
+#else
 	if (mars_newpalette)
+#endif
 	{
 		if (Mars_UploadPalette(mars_newpalette))
 			mars_newpalette = NULL;
