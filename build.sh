@@ -222,6 +222,32 @@ if [ -f "$DATA/tnt.wad" ] && [ -z "$ROMMAPS" ]; then
   # the full game in place of Fusion's 14-map TNT MINI (the owner: "TNT Mini can be removed of course")
   rm -f "$DISC/TNT_MINI.WAD"
 fi
+# Doom II megawads (22 Dec 2026, the owner: "No Rest for the Living, Doom 2 the Way id Did, Memento Mori 1 & 2,
+# Plutonia 2"): each a game of its own on the menu, from data/megawads/<folder>/ (the WAD as downloaded, unzipped) on
+# your data/doom2.wad (tools/make_game.py --game megawad); its maps that fit the 32X's RAM, DOOM II's music.
+# Lines: the menu's file name | its folder | its WAD | its title | the names' file (or -) | its own exits (or -)
+MEGAWADS="${MEGAWADS-DOOM2_TWID.WAD|d2twid|D2TWID.wad|Doom 2 the Way id Did|D2TWID.deh|-}"
+# measured and left off by the owner (22 Dec 2026): Plutonia 2 (9 of its 32 maps fit), No Rest for the Living (2 of 9),
+# Memento Mori (24 of 32), Memento Mori II (15 of 32); MEGAWADS="...
+# MEMENTO_MORI.WAD|mm_allup|MM.WAD|Memento Mori|AUTHORS.TXT|-
+# MEMENTO_MORI_2.WAD|mm2|MM2.WAD|Memento Mori II|MM2.TXT|-
+# PLUTONIA_2.WAD|pl2|PL2.WAD|Plutonia 2|PL2.DEH|-
+# NO_REST.WAD|nerve|NERVE.WAD|No Rest for the Living|-|MAP04=MAP09,MAP09>MAP05" puts them back
+if [ -f "$DATA/doom2.wad" ] && [ -z "$ROMMAPS" ]; then
+  while IFS='|' read -r OUTW DIR W TITLE NF SEC; do
+    [ -n "$OUTW" ] || continue
+    [ -f "$DATA/megawads/$DIR/$W" ] || { echo "    (no data/megawads/$DIR/$W: $OUTW left out)"; continue; }
+    echo "==> $OUTW (from data/megawads/$DIR/$W)"
+    G="${OUTW%.WAD}"
+    NFO=""; [ "$NF" != - ] && NFO="--names-from $DATA/megawads/$DIR/$NF"
+    SECO=""; [ "$SEC" != - ] && SECO="--secret $SEC"
+    python3 "$HERE/tools/make_game.py" --game megawad --name "$TITLE" --pc "$DATA/doom2.wad" "$DATA/megawads/$DIR/$W" \
+            --base "$DATA/doom32xf.wad" --fusion "$DATA/fusion" ${PAIN:+--keep-pain} $NFO $SECO \
+            --out "$DISC/$OUTW" --report "$HERE/build/${G}_report.txt" > "$HERE/build/${G}_log.txt" \
+      || { tail -20 "$HERE/build/${G}_log.txt"; echo "*** $OUTW failed"; exit 1; }
+    echo "    $(grep -c 'TOO BIG' "$HERE/build/${G}_report.txt") maps too big for the 32X, left out: $(grep 'TOO BIG' "$HERE/build/${G}_report.txt" | awk '{printf "%s ", $1}')"
+  done <<< "$MEGAWADS"
+fi
 # SIGIL / SIGIL II (README "SIGIL"): episodes 5 / 6 on top of your doom.wad, music = the disc's CD audio
 rm -f "$HERE"/build/rom_sigil*.wad
 # the first of these files that exists, in the order given (ls would sort them)

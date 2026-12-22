@@ -12,7 +12,15 @@
 #define CURSORWIDTH	24
 #define ITEMX		(CURSORX+CURSORWIDTH)
 #define STARTY			4
+#ifdef CARTSD
+/* CARTSD (22 Dec 2026): the SD card's games (DOOM, DOOM II, the megawads...) closer together, so up to 10 sit above the
+   help lines at row 23 (19 apart, the 9th one was under them) */
+#define ITEMSPACE	16
+#define ITEMS_BOTTOM	180
+#else
 #define ITEMSPACE	19
+#define ITEMS_BOTTOM	200
+#endif
 #define CURSORY(y)	(STARTY+ITEMSPACE+ITEMSPACE*((y)))
 #define	NUMLCHARS 64
 #define MAXITEMS    128
@@ -259,7 +267,7 @@ static void GS_PathChange(const char *dir, int newmode)
 
         if (gs_menu->numitems == MAXITEMS)
             break;
-        if (CURSORY(gs_menu->numitems+1) > 200)
+        if (CURSORY(gs_menu->numitems+1) > ITEMS_BOTTOM)
             break;
 
         namelen = mystrlen(buf);

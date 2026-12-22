@@ -157,17 +157,25 @@ TNT_MINI_SONGS = {1: 'T_SADIST', 2: 'T_SMELLS', 3: 'D_MESSAG', 4: 'T_DEATHB', 5:
                   15: 'T_SMELLS'}
 
 
-def pwad_level_names(path):
+def pwad_level_names(path, extra=()):
     """a Doom II PWAD's own level names: UMAPINFO / MAPINFO levelname, else DEHACKED (Text blocks or BEX
-    [STRINGS] HUSTR_n) - {MAPxx: name}"""
+    [STRINGS] HUSTR_n, in the WAD or a .deh beside it); extra: .deh files and text files with lines
+    "MAP 01 - name" (a WAD's own text file) - {MAPxx: name}"""
     from d32xr_wad import read_wad
     _, L = read_wad(path, '<')
     by = {l['name']: l['data'] for l in L}
     out = {}
+    for x in extra:
+        t = open(x, 'rb').read().decode('latin1').replace('\r\n', '\n')
+        if x.lower().endswith(('.deh', '.bex')):
+            by['DEHACKED'] = by.get('DEHACKED', b'') + b'\n' + t.encode('latin1')
+        else:
+            for n, nm in re.findall(r'^\s*map\s*(\d\d)\s*[-:]\s*(.+?)\s*\*?\s*$', t, re.M | re.I):
+                out.setdefault('MAP%02d' % int(n), nm)
     for k in ('UMAPINFO', 'MAPINFO', 'ZMAPINFO'):
         if k in by:
             t = by[k].decode('latin1')
-            for m, nm in re.findall(r'map\s+(MAP\d\d)\s+(?:lookup\s+)?"([^"]*)"', t, re.I):
+            for m, nm in re.findall(r'map\s+(MAP\d\d)\s+"([^"]*)"', t, re.I):
                 out.setdefault(m.upper(), nm)
             for m, body in re.findall(r'map\s+(MAP\d\d)\s*\{(.*?)\}', t, re.S | re.I):
                 v = re.search(r'levelname\s*=\s*"([^"]*)"', body, re.I)
@@ -184,7 +192,8 @@ def pwad_level_names(path):
                 out.setdefault('MAP%02d' % int(lv.group(1)), re.sub(r'^level \d+:\s*', '', new).strip())
         for n, v in re.findall(r'^HUSTR_(\d+)\s*=\s*(.*)$', t, re.M):
             out.setdefault('MAP%02d' % int(n), re.sub(r'^level \d+:\s*', '', v).strip())
-    return {k: v.strip().title() if v.isupper() or v.islower() else v.strip() for k, v in out.items() if v.strip()}
+    out = {k: re.sub(r'^(?:level\s*)?\d+\s*:\s*', '', v.strip(), flags=re.I) for k, v in out.items()}
+    return {k: v.title() if v.isupper() or v.islower() else v for k, v in out.items() if v}
 
 
 def die(msg):
@@ -1210,7 +1219,10 @@ class Converter:
             present = sorted(int(l['name'][3:]) for l in PL if re.match(r'MAP\d\d$', l['name']) and 1 <= int(l['name'][3:]) <= 32)
             if not present:
                 die('%s has no MAPxx' % self.args.pc[-1])
-            own = pwad_level_names(self.args.pc[-1])
+            own = pwad_level_names(self.args.pc[-1], self.args.names_from or ())
+            for x in (self.args.names or '').split(';'):
+                if '=' in x:
+                    k, v = x.split('=', 1); own['MAP%02d' % int(k.strip()[3:])] = v.strip()
             names = [own.get('MAP%02d' % (n + 1), 'Level %d' % (n + 1)) for n in range(32)]
         self.map_names = {'MAP%02d' % (n + 1): names[n] for n in range(32)}
         lumps = []
@@ -1498,6 +1510,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--game', choices=('plutonia', 'tnt', 'megawad', 'sigil', 'sigil2'), default='plutonia')
     ap.add_argument('--name', help='megawad: its title (credits, the title text)')
+    ap.add_argument('--names-from', action='append', help='megawad: a .deh, or a text file with "MAP 01 - name" lines')
+    ap.add_argument('--names', help='megawad: level names, "MAP01=name;MAP02=name"')
     ap.add_argument('--secret', help='megawad: its secret exits other than Doom II\'s, e.g. "MAP04=MAP09,MAP09>MAP05" '
                     '(a=b: a\'s secret exit goes to b; a>b: a\'s normal exit goes to b)')
     ap.add_argument('--pc', required=True, nargs='+', help='the PC IWAD (and PWADs on top)')
