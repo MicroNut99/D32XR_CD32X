@@ -431,8 +431,6 @@ SIZE=$(stat -c %s "$HERE/build/$NAME.32x")
 [ "$SIZE" -le 4194304 ] || { echo "*** the ROM is $SIZE bytes, more than the 32X's 4 MB - stopping"; exit 1; }
 echo "==> the disc's data track: the WADs, the sounds and the video the cartridge reads (no boot stack)"
 MIXISO="$HERE/build/$NAME.iso"
-# (22 Dec 2026) the whole Ultimate DOOM, named so on the menu (as the SD card's, tools/make_sd_dir.py); the menu puts it first
-[ -z "${CARTSD:-}" ] && [ -f "$DISC/DOOM.WAD" ] && mv -f "$DISC/DOOM.WAD" "$DISC/DOOM_ULTIMATE.WAD"
 genisoimage -quiet -sysid "SEGA SEGACD" -volid "DOOM CD32X FUSION" -full-iso9660-filenames -l -o "$MIXISO" "$DISC"
 fi
 

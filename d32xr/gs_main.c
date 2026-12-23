@@ -12,15 +12,8 @@
 #define CURSORWIDTH	24
 #define ITEMX		(CURSORX+CURSORWIDTH)
 #define STARTY			4
-#if defined(CARTSD) || defined(CARTCD)
-/* CARTSD / CARTCD (22 Dec 2026): the SD card's (or the disc's) games (DOOM, DOOM II, the megawads...) closer together, so up to 10 sit above the
-   help lines at row 23 (19 apart, the 9th one was under them) */
-#define ITEMSPACE	16
-#define ITEMS_BOTTOM	180
-#else
 #define ITEMSPACE	19
 #define ITEMS_BOTTOM	200
-#endif
 #define CURSORY(y)	(STARTY+ITEMSPACE+ITEMSPACE*((y)))
 #define	NUMLCHARS 64
 #define MAXITEMS    128
@@ -302,31 +295,6 @@ static void GS_PathChange(const char *dir, int newmode)
         mi->y = CURSORY(gs_menu->numitems);
         gs_menu->numitems++;
     }
-#if defined(CARTSD) || defined(CARTCD)
-    /* (22 Dec 2026, the owner: DOOM Ultimate "stays at the top of the menu") DOOM, then DOOM II, then the rest in the
-       directory's order - the disc's ISO lists by name, so DEMONFEAR would come first */
-    {
-        static const char *first[3] = { "DOOM_ULTIMATE.WAD", "DOOM.WAD", "DOOM_II.WAD" };
-        int k, at = 0;
-        for (k = 0; k < 3; k++)
-        {
-            for (i = at; i < gs_menu->numitems; i++)
-            {
-                if (!D_strcasecmp(gs_menu->items[i].name, first[k]))
-                {
-                    menuitem_t t = gs_menu->items[i];
-                    int j;
-                    for (j = i; j > at; j--)
-                        gs_menu->items[j] = gs_menu->items[j - 1];
-                    gs_menu->items[at++] = t;
-                    break;
-                }
-            }
-        }
-        for (i = 0; i < gs_menu->numitems; i++)
-            gs_menu->items[i].y = CURSORY(i);
-    }
-#endif
 }
 
 /*

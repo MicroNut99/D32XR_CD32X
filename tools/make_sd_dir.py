@@ -11,11 +11,9 @@ music folders: Fusion's streamed PCM, played by the Sega CD).
 import os, shutil, struct, sys
 
 LEAVE_OUT = {'DIR.BIN'}
-# the card's names (the menu shows a file's name): Fusion's DOOM.WAD is the whole Ultimate DOOM, E1-E4 (the owner,
-# 22 Dec 2026: "lets name it DOOM Ultimate, so that it stays at the top of the menu")
-RENAME = {'DOOM.WAD': 'DOOM_ULTIMATE.WAD'}
+RENAME = {}             # (none: Fusion's own names on the menu - the owner, 23 Dec 2026)
 # the menu's order (DIR.BIN's): these first, the rest by name
-FIRST = ['DOOM_ULTIMATE.WAD', 'DOOM_II.WAD']
+FIRST = ['DOOM.WAD', 'DOOM_II.WAD']
 
 def main():
     src, out = sys.argv[1], sys.argv[2]

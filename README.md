@@ -13,7 +13,7 @@ Buckethead's and THORR's SIGIL albums, James Paddock's MIDIs. Everyone, with wha
 
 ## The games (23 Dec 2026)
 
-**Every version has Fusion's own four games and nothing else: DOOM (DOOM ULTIMATE on the EverDrive versions' menus), DOOM II,
+**Every version has Fusion's own four games and nothing else: DOOM, DOOM II,
 RESURRECTION, TNT MINI - Fusion's files, byte for byte (`build.sh` stops if they are not).**
 
 The games converted from PC WADs - PLUTONIA, TNT Evilution, Demonfear, Doom 2 the Way id Did, Revolution, Scythe, SIGIL,
@@ -148,10 +148,10 @@ into the cart again.
 | 2. SIGIL disc (**not a release**: converted maps, needs `ADDED_WADS=1`) | 4 / 8 / 16 MB RAM cart (disc boot) | the long command in section 2 (`... DISC_NAME=D32XR_CD32X_SIGIL ./build.sh`) | `discs/D32XR_CD32X_SIGIL/` |
 | 4. DOOM for the EverDrive | Mega EverDrive PRO (cartridge boot) | `CART=ED EDCD=1 NOPRELOAD=1 LOADER_CHECK=1 EDCD_VER=7 ./build.sh 2>&1 \| tee build_log.txt` | `discs/D32XR_CD32X_R2_EDCD_DOOM_NP_V7/` + `cd32x/subcpu/EDCD_DOOM_NP_V7.32X` |
 | 4b. DOOM for the EverDrive, 16 MB (preload) | Mega EverDrive PRO (cartridge boot) | `CART=ED EDCD=1 LOADER_CHECK=1 EDCD_VER=7 ./build.sh 2>&1 \| tee build_log.txt` | `discs/D32XR_CD32X_R2_EDCD_DOOM_V7/` + `cd32x/subcpu/EDCD_DOOM_V7.32X` (SOUNDS, DOOM, DOOM II, RESURRECTION copied into the EverDrive's memory) |
-| 5. DOOM 32X+CD (cartridge + disc) | a flash cart with the 32X game + the disc in the Sega CD | `CARTCD=1 DISC_NAME=DOOM32XCD_V4 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32XCD_V4/`: `DOOM32XCD_V4.32x` (the cartridge ROM, for the SD card) + `DOOM32XCD_V4.cue` / `.bin` |
-| 5x. DOOM 32X+CD for the X series | Mega EverDrive X3 / X5 / X7 + the disc in the Sega CD | `CARTCD=1 EDX=1 BRAMSAVE=1 DISC_NAME=DOOM32XCD_X_V8 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32XCD_X_V8/` (the save in the Sega CD's backup RAM) |
-| 6. DOOM from the SD card | Mega EverDrive PRO + 32X (+ a Sega CD for the CD audio and effects) | `CARTSD=1 DISC_NAME=DOOM32X_SDFX_V14 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32X_SDFX_V14/`: `DOOM32X_SDFX_V14.32x` + `DOOM32X_SDFX/` (the WADs, SOUNDS.WAD) - section "CARTSD" |
-| **7. DOOM from the SD card, Mega EverDrive X7** | Mega EverDrive X7 (X5: not tried) + 32X + a Sega CD (no disc needed) | `CARTX=1 DISC_NAME=DOOM32X_SDFX_X7_V4 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32X_SDFX_X7_V4/`: `DOOM32X_SDFX_X7_V4.32x` + `DOOM32X_SDFX/` (the PRO's folder and `DOOM32X.SAV`) - section "CARTX" |
+| 5. DOOM 32X+CD (cartridge + disc) | a flash cart with the 32X game + the disc in the Sega CD | `CARTCD=1 DISC_NAME=DOOM32XCD_V5 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32XCD_V5/`: `DOOM32XCD_V5.32x` (the cartridge ROM, for the SD card) + `DOOM32XCD_V5.cue` / `.bin` |
+| 5x. DOOM 32X+CD for the X series | Mega EverDrive X3 / X5 / X7 + the disc in the Sega CD | `CARTCD=1 EDX=1 BRAMSAVE=1 DISC_NAME=DOOM32XCD_X_V9 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32XCD_X_V9/` (the save in the Sega CD's backup RAM) |
+| 6. DOOM from the SD card | Mega EverDrive PRO + 32X (+ a Sega CD for the CD audio and effects) | `CARTSD=1 DISC_NAME=DOOM32X_SDFX_V15 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32X_SDFX_V15/`: `DOOM32X_SDFX_V15.32x` + `DOOM32X_SDFX/` (the WADs, SOUNDS.WAD) - section "CARTSD" |
+| **7. DOOM from the SD card, Mega EverDrive X7** | Mega EverDrive X7 (X5: not tried) + 32X + a Sega CD (no disc needed) | `CARTX=1 DISC_NAME=DOOM32X_SDFX_X7_V5 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32X_SDFX_X7_V5/`: `DOOM32X_SDFX_X7_V5.32x` + `DOOM32X_SDFX/` (the PRO's folder and `DOOM32X.SAV`) - section "CARTX" |
 
 **Not releases - Plutonia, with `ADDED_WADS=1` added to each command.** With its own walls, floors and skies (`PLUTEX=1`, section "Plutonia's own walls, floors and
 skies"; the same versions with `PLUTEX=1` added and a new name):
@@ -685,7 +685,9 @@ to. V11 with a Sega CD and an empty tray asked its Sub-CPU for the effects from 
 
 - **V14: the card's folder is `DOOM32X_SDFX`** (the project's name; `DOOM32XSD` up to V13), so an older version's folder on the
   card is not read. V14 is V13 but for that.
-- DOOM ULTIMATE, DOOM II, RESURRECTION, TNT MINI; no PAIN, no PLUTEX. **Fusion's IWAD is in the ROM byte for byte** (V1-V12
+- **V15: Fusion's own menu again** - DOOM.WAD keeps its name (V10-V14 had it as DOOM ULTIMATE), and the select menu has
+  Fusion's spacing and order.
+- DOOM, DOOM II, RESURRECTION, TNT MINI; no PAIN, no PLUTEX. **Fusion's IWAD is in the ROM byte for byte** (V1-V12
   had walls made 16 colours to fit the Pain Elemental).
 - The room for it: the 68000's data (13,000 bytes) and the Sub-CPU's program (13,920) are Kosinski-packed in the ROM
   (`tools/kos_data.py`: 6,864 and 9,785; unpacked at power-on and at the Sega CD's start by the `Kos_Decomp` that already
