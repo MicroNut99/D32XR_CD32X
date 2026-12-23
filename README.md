@@ -1,4 +1,4 @@
-# D32XR CD32X: DOOM CD32X Fusion from the CD
+# D32XR-FX: DOOM CD32X Fusion MODS
 
 DOOM CD32X Fusion v3.0 on **Sega CD + 32X + a 4 / 8 / 16 MB RAM cart**, booted from a CD. No flash cart is needed.
 
