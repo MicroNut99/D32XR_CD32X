@@ -1,4 +1,4 @@
-# D32XR CD32X: DOOM CD32X Fusion from the CD
+# D32XR-FX: DOOM CD32X Fusion MODS
 
 DOOM CD32X Fusion v3.0 on **Sega CD + 32X + a 4 / 8 / 16 MB RAM cart**, booted from a CD. No flash cart is needed.
 
@@ -6,6 +6,10 @@ DOOM CD32X Fusion v3.0 on **Sega CD + 32X + a 4 / 8 / 16 MB RAM cart**, booted f
 2. D32XR starts from the cart with all of Fusion's own features (the FMV intro, the game select menu, the WADs, music and sound effects through the Sega CD) and the additions below.
 
 The game is DOOM CD32X Fusion v3.0, built from the D32XR team's source (viciious/d32xr, tag `fusion_v3.0`, the same commit as v3.5). Built without the CD32X changes, it comes out byte for byte the Fusion ROM; only the build date in the header differs.
+
+**Credits:** DOOM is id Software's; the engine and Fusion are the D32XR team's (Victor Luchits, Chilly Willy and the
+others), built on Calico DOOM (James Haley, Samuel Villarreal, Rebecca Heineman); the music is Andrew Hulshult's IDKFA,
+Buckethead's and THORR's SIGIL albums, James Paddock's MIDIs. Everyone, with what they made: [CREDITS.md](CREDITS.md).
 
 ## Cart features
 
@@ -834,3 +838,7 @@ the Sega CD by itself. The CD-boot disc is unchanged, byte for byte.
 - **The 68000 listener:** `start_d32xr` (MD 35) sets the backdrop black (it was the D32X M1 debug red).
 
 The full entry, with the save area pieces this uses, is section 15 of the shared registry: [CD32X_COMMAND_LEDGER_ADDITIONS.md](https://github.com/MicroNut99/docs/blob/main/CD32X_COMMAND_LEDGER_ADDITIONS.md).
+
+## Credits
+
+Everyone whose work is in this build, with what they made and under which licence: [CREDITS.md](CREDITS.md).
