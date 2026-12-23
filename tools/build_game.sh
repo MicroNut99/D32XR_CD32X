@@ -47,7 +47,7 @@ fi
 # CARTSD=1 (build.sh CARTSD=1): no Sega CD - the files from the EverDrive's SD card (src-md/sd_fs.c; scd.c, scd_fs.c,
 # scd_pcm.c, vgm.c, main.c, crt0.s under CARTSD); src-md/Makefile adds sd_fs.o
 if [ -n "${CARTSD:-}" ]; then
-  sed -i '1i #define CARTSD 1' "$B/src-md/sd_fs.c" "$B/src-md/scd.c" "$B/src-md/scd_fs.c" "$B/src-md/scd_pcm.c" \
+  sed -i '1i #define CARTSD 1' "$B/src-md/sd_fs.c" "$B/src-md/scd.c" "$B/src-md/scd_fs.c" "$B/src-md/scd_pcm.c" "$B/src-md/scd_roq.c" "$B/marsroq.c" \
                                "$B/src-md/vgm.c" "$B/src-md/main.c" "$B/marssave.c" "$B/w_wad.c" "$B/marshw.c" "$B/gs_main.c" "$B/marssound.c" "$B/o_main.c"
   sed -i '1i .equ CARTSD, 1' "$B/src-md/crt0.s" "$B/crt0.s"
   # FXDIAG="PROBEONLY NOROOM NOSTATUS" (any of them): the FPGA sound path in parts, for a console that locks (V5)

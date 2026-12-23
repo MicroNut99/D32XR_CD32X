@@ -467,6 +467,8 @@ if [ -n "${CARTSD:-}" ]; then
   SDF="$HERE/discs/$NAME/DOOM32XSD"
   rm -rf "$SDF"; mkdir -p "$SDF"
   python3 "$HERE/tools/make_sd_dir.py" "$DISC" "$SDF"
+  # the FMV intro (V12): beside the WADs, not in DIR.BIN (the menu's list); without the file the game starts at the menu
+  [ -f "$DISC/VIDEO/IDLOGO.ROQ" ] && cp "$DISC/VIDEO/IDLOGO.ROQ" "$SDF/IDLOGO.ROQ"
   # fpga/doomsfx: the FPGA's sounds (SFXBANK.BIN, from this build's SOUNDS.WAD) and its core's command window - the ROM
   # must end below cart 0x3FFC00 (the core answers reads from there on)
   python3 "$HERE/fpga/doomsfx/tools/make_sfxbank.py" "$DISC/SOUNDS.WAD" "$SDF/SFXBANK.BIN" || { echo "*** SFXBANK.BIN failed"; exit 1; }

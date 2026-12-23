@@ -97,6 +97,7 @@ static int ram_tomem(uint32_t dest, uint32_t max) SD_ATTR;
 static int ram_go(uint32_t dest, uint32_t size) SD_ATTR;
 static int ram_song(uint32_t n) SD_ATTR;
 static void ram_songrd(volatile uint16_t *d, uint32_t ofs, uint16_t n) SD_ATTR;
+static void ram_roqwin(uint16_t bank) SD_ATTR;
 #endif
 
 static void put16(uint16_t v) { ED_DATA = (uint8_t)(v >> 8); ED_DATA = (uint8_t)v; }
@@ -536,6 +537,16 @@ static void ram_songrd(volatile uint16_t *d, uint32_t ofs, uint16_t n)
     RV_OFF(sr);
 }
 
+/* the cart's 0x200000-0x2FFFFF: 8 = the video (the song's place), 4 = the IWAD */
+static void ram_roqwin(uint16_t bank)
+{
+    uint16_t sr;
+    RV_ON(sr);
+    *(volatile uint16_t *)0xA130F8 = bank;
+    *(volatile uint16_t *)0xA130FA = bank + 1;
+    RV_OFF(sr);
+}
+
 #endif /* CARTX */
 
 /* ---- from the cart (RV = 0) ---- */
@@ -632,6 +643,27 @@ void sd_songrd(void *d, uint32_t ofs, uint16_t n)
         sd_unpark();
 }
 
+/* scd_roq.c: the file opened last (the video: sd_path is still its own) into the cart and into view: 0 = there */
+int sd_roq(void)
+{
+    int r;
+    sd_count--;                         /* (not kept among the open files) */
+    sd_park();
+    r = ram_tomem(SONG_FCI, 0x100000UL);
+    sd_open_now = -1;
+    if (!r)
+        ram_roqwin(SONG_BANK);
+    sd_unpark();
+    return r;
+}
+
+void sd_roq_end(void)
+{
+    sd_park();
+    ram_roqwin(4);
+    sd_unpark();
+}
+
 static char sd_bank1[] = "SFXPK.BIN";
 static char sd_bank2[] = "SFXBR.BIN";
 uint16_t sd_sfxpack(uint32_t n)
@@ -702,11 +734,18 @@ int32_t sd_open(const char *name)
         return -1;
     /* SOUNDS.WAD is read too (21 Dec 2026, the owner: the Sega CD for its audio): with a Sega CD attached the game loads
        Fusion's effects into its PCM chip, as the 32X+CD build does */
-    /* not the FMV (VIDEO/IDLOGO.ROQ): it streams through the Sega CD (scd_roq.c), so the intro is left out */
+    /* the FMV (VIDEO/IDLOGO.ROQ): the PRO has it as IDLOGO.ROQ beside the WADs (V12, sd_roq); not on the X series yet */
     for (j = 0; name[j]; j++)
         ;
-    if (j >= 4 && name[j - 4] == '.' && (name[j - 3] | 32) == 'r' && (name[j - 2] | 32) == 'o' && (name[j - 1] | 32) == 'q')
+    if (j >= 4 && name[j - 4] == '.' && (name[j - 3] | 32) == 'r' && (name[j - 2] | 32) == 'o' && (name[j - 1] | 32) == 'q') {
+#ifdef CARTX
         return -1;
+#else
+        while (j && name[j - 1] != '/')
+            j--;
+        name += j;
+#endif
+    }
     if (!sd_make_path(name))
         return -1;
 

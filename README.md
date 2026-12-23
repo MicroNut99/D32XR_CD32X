@@ -618,7 +618,7 @@ effects heard (the menu's and a pistol shot, through the Sega CD's PCM). V3: PLU
 | The WADs | the disc's data track | the SD card's `DOOM32XSD/` folder, read by the 68000 through the EverDrive's MCU (`src-md/sd_fs.c`) |
 | Music | the disc's CD audio | the disc in the Sega CD; without one (V7, fpga/doomsfx kit 3) the same tracks as `MUSnn.BIN` from the SD card, played by the FPGA |
 | Sound effects | the Sega CD's PCM chip (SOUNDS.WAD) | the FPGA's (fpga/doomsfx), or the Sega CD's: SOUNDS.WAD from the card, no disc needed (V12) |
-| FMV intro | yes | **left out** (it streams from the disc) |
+| FMV intro | yes | yes, from the SD card (V12; left out before) |
 | Saves | the EverDrive's save bank | in bank 31, but not kept by the EverDrive (no save RAM in the header) |
 | Wall textures in 16 colours | 35 | 36 (SKINCUT: the SD code's 3 KB; build.sh `PROGKB`) |
 
@@ -657,6 +657,10 @@ to. V11 with a Sega CD and an empty tray asked its Sub-CPU for the effects from 
   reports nonsense tracks is no disc (`crt0.s read_cdstate`, `start_cd`: the first track must be 1, the last 2 or more).
 - **A song started from the options menu** was silent: its file name was written to the frame buffer while a flip was still
   pending, and the 68000 read the other buffer (`marshw.c Mars_PlayTrack` waits for the flip now; X7_V2 has the fault).
+- **The FMV intro** (`IDLOGO.ROQ` beside the WADs): the MCU copies the whole file to FCI `0x400000` (0.15 s in ares), the cart's
+  `0x200000-0x2FFFFF` shows it while it plays (windows 4 and 5 on banks 8 and 9: no SH2 reads the IWAD then) and the 68000
+  streams it from there (`scd_roq.c`, `sd_fs.c sd_roq`): no disc, no Sega CD. In ares the sound runs without a gap; Start skips
+  it; without the file the game starts at the menu. The X7 build still leaves it out.
 - PLUTONIA.WAD has its own FM songs now. MegaSD's code is left out (its work RAM holds `song_buf`); 818 bytes of the 68000's
   stack were never used in play. `tools/rvlint.py` checks the PRO's build too.
 

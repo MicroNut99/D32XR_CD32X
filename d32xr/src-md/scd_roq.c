@@ -56,6 +56,65 @@ void scd_play_roq(volatile short *commreg, int gfh_offset, int gfh_length)
         if (*commreg & 1)
             *commreg = (short)((*commreg | 12) & ~1);
 }
+#elif defined(CARTSD)
+/* CARTSD, the PRO (V12, 23 Dec 2026, the owner: "the FMV intro"): sd_roq has the MCU copy the whole file into the first
+   PSRAM's free half and shows it at the cart's 0x200000 for as long as the video plays (the SH2s read none of the IWAD
+   then), so the 68000 sees it in one piece at 0x900000, bank 2.  No Sega CD, no disc */
+#define ROQ_AT ((const uint8_t *)0x900000)
+#define CARTBANK (*(volatile uint16_t *)0xA15104)
+extern int sd_roq(void);
+extern void sd_roq_end(void);
+
+void scd_play_roq(volatile short *commreg, int gfh_offset, int gfh_length)
+{
+    const uint8_t *p = ROQ_AT, *end = p;
+
+    (void)gfh_offset;
+    if (!sd_roq())
+        end += gfh_length;
+    CARTBANK = 2;
+
+    while (*commreg && !(*commreg & 16))
+    {
+        int commval = *commreg, id, size, n;
+
+        if (!(commval & 1))
+        {
+            chk_hotplug();
+            snd_ctrl();
+            continue;
+        }
+
+        n = 0;
+        if (end - p >= 8)
+        {
+            id = p[0] | (p[1] << 8);
+            size = p == ROQ_AT ? 0 : p[2] | (p[3] << 8) | ((int)p[4] << 16);
+            n = size + 8;
+            if (p[1] != 0x10 || size > 0xffff || n > end - p)
+                n = 0;
+        }
+        if (n)
+        {
+            int pad = (intptr_t)p & 1;
+            dma_to_32x((void *)pad, p - pad, (n + pad + 1) & ~1, (size << 16) | id);
+            if (pad)
+                commval |= 2;
+            p += n;
+        }
+        else
+        {
+            commval |= 8;
+            end = p;
+        }
+        if (p >= end)
+            commval |= 4;
+        *commreg = commval & ~1;
+    }
+
+    CARTBANK = 0;
+    sd_roq_end();
+}
 #else
 void scd_play_roq(volatile short *commreg, int gfh_offset, int gfh_length)
 {

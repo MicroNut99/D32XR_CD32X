@@ -41,7 +41,7 @@
 
 /* a 16-bit RoQ sample (0..65535) -> the PWM value. CD32X: half the swing around the centre (-6 dB):
    the full-scale video sound came out harsh and over-driven */
-#ifdef CD32X
+#if defined(CD32X) || defined(CARTSD)
 #define RoQ_PWM(v)              (RoQ_SAMPLE_MIN + 256 + ((unsigned)(v) >> 7))
 #else
 #define RoQ_PWM(v)              (RoQ_SAMPLE_MIN + ((unsigned)(v) >> 6))
