@@ -472,16 +472,16 @@ echo
 echo "==> done: discs/$NAME/$NAME.cue (with its .bin)"
 if [ -n "${CARTX:-}" ]; then
   XD="$HERE/discs/$NAME"; rm -rf "$XD"; mkdir -p "$XD/DOOM32X_SDFX"
-  cp "$HERE/build/$NAME.32x" "$XD/"
+  cp "$HERE/build/$NAME.32x" "$XD/DOOM32X_SDFX/"    # (the owner, 23 Dec 2026: the .32x ships in the folder)
   python3 "$HERE/tools/make_sd_dir.py" "$DISC" "$XD/DOOM32X_SDFX"
   python3 "$HERE/tools/make_x7sav.py" "$XD/DOOM32X_SDFX/DOOM32X.SAV"
-  echo "==> the SD card (Mega EverDrive X7): discs/$NAME/DOOM32X_SDFX/ to the card's root, $NAME.32x anywhere on it"
+  echo "==> the SD card (Mega EverDrive X7): discs/$NAME/DOOM32X_SDFX/ to the card's root (the game, $NAME.32x, is in it)"
   exit 0
 fi
 if [ -n "${CARTSD:-}" ]; then
-  cp "$HERE/build/$NAME.32x" "$HERE/discs/$NAME/"
   SDF="$HERE/discs/$NAME/DOOM32X_SDFX"
   rm -rf "$SDF"; mkdir -p "$SDF"
+  cp "$HERE/build/$NAME.32x" "$SDF/"    # (the owner, 23 Dec 2026: the .32x ships in the folder; mega-pro.rbf beside it)
   python3 "$HERE/tools/make_sd_dir.py" "$DISC" "$SDF"
   # the FMV intro (V12): beside the WADs, not in DIR.BIN (the menu's list); without the file the game starts at the menu
   [ -f "$DISC/VIDEO/IDLOGO.ROQ" ] && cp "$DISC/VIDEO/IDLOGO.ROQ" "$SDF/IDLOGO.ROQ"
@@ -495,7 +495,7 @@ if [ -n "${CARTSD:-}" ]; then
   [ -d "$DATA/sfxpacks/brutal" ] && { python3 "$HERE/fpga/doomsfx/tools/make_sfxbank.py" --pack "$DATA/sfxpacks/brutal" "$DISC/SOUNDS.WAD" "$SDF/SFXBR.BIN" || { echo "*** SFXBR.BIN failed"; exit 1; }; }
   # fpga/doomsfx kit 3: the disc's CD audio tracks as MUSnn.BIN, for the FPGA's music voice when no disc is in a Sega CD
   python3 "$HERE/fpga/doomsfx/tools/make_music.py" "$HERE/discs/$NAME/$NAME.cue" "$SDF" || { echo "*** MUSnn.BIN failed"; exit 1; }
-  python3 - "$HERE/discs/$NAME/$NAME.32x" <<'PYEOF' || exit 1
+  python3 - "$SDF/$NAME.32x" <<'PYEOF' || exit 1
 import sys
 d = open(sys.argv[1], 'rb').read()
 end = max((i for i in range(len(d) - 1, 0x300000, -1) if d[i]), default=0)
@@ -503,9 +503,9 @@ if end >= 0x3FFC00:
     sys.exit('*** the ROM ends at 0x%06X, in the FPGA sound core\'s window (0x3FFC00): it would never be read' % end)
 print('    the ROM ends at 0x%06X, below the sound core\'s window (0x3FFC00)' % end)
 PYEOF
-  [ -f "$HERE/fpga/doomsfx/quartus/mega-pro.rbf" ] && cp "$HERE/fpga/doomsfx/quartus/mega-pro.rbf" "$HERE/discs/$NAME/"
+  [ -f "$HERE/fpga/doomsfx/quartus/mega-pro.rbf" ] && cp "$HERE/fpga/doomsfx/quartus/mega-pro.rbf" "$SDF/"
   echo "==> the SD card (Mega EverDrive PRO): discs/$NAME/DOOM32X_SDFX/ to the card's root (the WADs, SOUNDS.WAD,"
-  echo "    SFXBANK.BIN, MUSnn.BIN), and $NAME.32x with mega-pro.rbf (fpga/doomsfx) in one folder, no .cue beside it."
+  echo "    SFXBANK.BIN, MUSnn.BIN), the game, $NAME.32x, and mega-pro.rbf (fpga/doomsfx) are all in it; no .cue there."
   echo "    A Sega CD with a disc in its drive plays that disc's CD music; without one the FPGA plays MUSnn.BIN."
   exit 0
 fi
