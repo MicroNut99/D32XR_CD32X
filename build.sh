@@ -113,10 +113,10 @@ fi
 # WADs read from the EverDrive's SD card (src-md/sd_fs.c: krikzz's MCU protocol, MicroNut99/SDCard-DeepStorage), the
 # music from MD+ (the .cue beside the .32x: D32XR's own megasd.c), the sound effects from the 32X's PWM (the IWAD's).
 # Makes discs/<name>/: <name>.32x + <name>.cue + <name>.bin (MD+: the EverDrive's OS turns it on for a .32x with a
-# .cue of its name) and DOOM32XSD/ (the WADs + DIR.BIN, tools/make_sd_dir.py) for the SD card's root. The names get
+# .cue of its name) and DOOM32X_SDFX/ (the WADs + DIR.BIN, tools/make_sd_dir.py) for the SD card's root. The names get
 # _SD. Left out (README "CARTSD"): the FMV intro, SOUNDS.WAD (the Sega CD's own effects), FM music of a disc WAD.
 # CARTX=1 (off by default; the owner, 22 Dec 2026: DOOM on the Mega EverDrive X7 / X5 the way V11 is on the PRO - one .32x
-# and the DOOM32XSD folder on the SD card - with a Sega CD for the sound, no disc needed): the CARTSD=1 build with the card
+# and the DOOM32X_SDFX folder on the SD card - with a Sega CD for the sound, no disc needed): the CARTSD=1 build with the card
 # read by the game itself (the X series has no MCU for games: src-md/x7_sd.h, SDCard-DeepStorage xseries/x7sd), no FPGA
 # core: the effects from the Sega CD's PCM chip and the FM music through its Word RAM, as Fusion has them (CD audio with a
 # disc in the drive); the save in DOOM32X.SAV on the card; the X series' CTRL0 bits (EDX=1).  Same folder as the PRO's.
@@ -473,16 +473,16 @@ mkdir -p "$HERE/discs/$NAME" && mv -f "$NAME.bin" "$NAME.cue" "$HERE/discs/$NAME
 echo
 echo "==> done: discs/$NAME/$NAME.cue (with its .bin)"
 if [ -n "${CARTX:-}" ]; then
-  XD="$HERE/discs/$NAME"; rm -rf "$XD"; mkdir -p "$XD/DOOM32XSD"
+  XD="$HERE/discs/$NAME"; rm -rf "$XD"; mkdir -p "$XD/DOOM32X_SDFX"
   cp "$HERE/build/$NAME.32x" "$XD/"
-  python3 "$HERE/tools/make_sd_dir.py" "$DISC" "$XD/DOOM32XSD"
-  python3 "$HERE/tools/make_x7sav.py" "$XD/DOOM32XSD/DOOM32X.SAV"
-  echo "==> the SD card (Mega EverDrive X7): discs/$NAME/DOOM32XSD/ to the card's root, $NAME.32x anywhere on it"
+  python3 "$HERE/tools/make_sd_dir.py" "$DISC" "$XD/DOOM32X_SDFX"
+  python3 "$HERE/tools/make_x7sav.py" "$XD/DOOM32X_SDFX/DOOM32X.SAV"
+  echo "==> the SD card (Mega EverDrive X7): discs/$NAME/DOOM32X_SDFX/ to the card's root, $NAME.32x anywhere on it"
   exit 0
 fi
 if [ -n "${CARTSD:-}" ]; then
   cp "$HERE/build/$NAME.32x" "$HERE/discs/$NAME/"
-  SDF="$HERE/discs/$NAME/DOOM32XSD"
+  SDF="$HERE/discs/$NAME/DOOM32X_SDFX"
   rm -rf "$SDF"; mkdir -p "$SDF"
   python3 "$HERE/tools/make_sd_dir.py" "$DISC" "$SDF"
   # the FMV intro (V12): beside the WADs, not in DIR.BIN (the menu's list); without the file the game starts at the menu
@@ -506,7 +506,7 @@ if end >= 0x3FFC00:
 print('    the ROM ends at 0x%06X, below the sound core\'s window (0x3FFC00)' % end)
 PYEOF
   [ -f "$HERE/fpga/doomsfx/quartus/mega-pro.rbf" ] && cp "$HERE/fpga/doomsfx/quartus/mega-pro.rbf" "$HERE/discs/$NAME/"
-  echo "==> the SD card (Mega EverDrive PRO): discs/$NAME/DOOM32XSD/ to the card's root (the WADs, SOUNDS.WAD,"
+  echo "==> the SD card (Mega EverDrive PRO): discs/$NAME/DOOM32X_SDFX/ to the card's root (the WADs, SOUNDS.WAD,"
   echo "    SFXBANK.BIN, MUSnn.BIN), and $NAME.32x with mega-pro.rbf (fpga/doomsfx) in one folder, no .cue beside it."
   echo "    A Sega CD with a disc in its drive plays that disc's CD music; without one the FPGA plays MUSnn.BIN."
   exit 0

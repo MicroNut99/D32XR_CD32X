@@ -44,7 +44,7 @@
 static uint16_t x_cfg = 1;
 static uint8_t x_hc, x_fast;            /* a high-capacity card; the read loop (0 bytes .. 3 the fastest), x_calibrate */
 static uint8_t x_spc;                   /* log2 of the sectors in a cluster */
-static uint32_t x_fat, x_data, x_dir;   /* the FAT's and the data's first sector, DOOM32XSD's first cluster */
+static uint32_t x_fat, x_data, x_dir;   /* the FAT's and the data's first sector, DOOM32X_SDFX's first cluster */
 /* the stream */
 static uint8_t st_on, st_tok;           /* CMD18 running; inside a sector's data */
 static uint16_t st_w;                   /* the next word of the sector (0-256) */

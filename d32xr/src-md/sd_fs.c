@@ -24,7 +24,7 @@
 
 #define SD_ATTR __attribute__((section(".data"), aligned(2), noinline)) /* noinline: an inlined copy would run from the cart */
 
-#define SD_FOLDER    "/DOOM32XSD/"     /* a fixed folder (the firmware measured answers no ROM_PATH) */
+#define SD_FOLDER    "/DOOM32X_SDFX/"     /* a fixed folder (the firmware measured answers no ROM_PATH) */
 #define SD_DIRFILE   "DIR.BIN"
 #define SD_MAXFILES  12               /* DIR.BIN and the WADs (work RAM is nearly full) */
 #define SD_NAMELEN   20

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """make_music.py <the disc's .cue> <out folder> - the music of fpga/doomsfx (kit 3): each CD audio track of the disc as
-MUSnn.BIN (nn: the track's number on the disc, as the game asks for it) for the SD card's DOOM32XSD folder.
+MUSnn.BIN (nn: the track's number on the disc, as the game asks for it) for the SD card's DOOM32X_SDFX folder.
 
 Mono (the mean of the two sides), 22,050 Hz (a 95-tap windowed-sinc low-pass at 10 kHz, then every other sample), IMA
 ADPCM (tools/ima_enc.c, compiled here with cc: the model's decoder inside the encoder); the header of

@@ -33,7 +33,7 @@ if not "%RC%"=="0" ( echo *** Quartus stopped: see %FPGA%\fpga_pro\map_doomsfx\b
 copy /y "%FPGA%\fpga_pro\map_doomsfx\output_files\mega-pro.rbf" "%~dp0mega-pro.rbf" >nul
 rem (the owner's test folder, beside this kit: everything for the SD card in one place)
 if exist "%~dp0..\..\SFXKIT2_CARD" copy /y "%FPGA%\fpga_pro\map_doomsfx\output_files\mega-pro.rbf" "%~dp0..\..\SFXKIT2_CARD\mega-pro.rbf" >nul
-if exist "%~dp0..\..\DOOM32XSD" copy /y "%FPGA%\fpga_pro\map_doomsfx\output_files\mega-pro.rbf" "%~dp0..\..\DOOM32XSD\mega-pro.rbf" >nul
+if exist "%~dp0..\..\DOOM32X_SDFX" copy /y "%FPGA%\fpga_pro\map_doomsfx\output_files\mega-pro.rbf" "%~dp0..\..\DOOM32X_SDFX\mega-pro.rbf" >nul
 certutil -hashfile "%~dp0mega-pro.rbf" MD5
 echo.
 echo Done: mega-pro.rbf beside this .bat and in SFXKIT2_CARD. Check the slack lines above: none may be negative.

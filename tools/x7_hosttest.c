@@ -56,7 +56,7 @@ static uint16_t psram[32][0x40000]; static uint16_t win1 = 1, hbanks = 32;      
 #define RV_ON(sr) (void)(sr = 0)
 #define RV_OFF(sr) (void)(sr)
 static void fb_byte(uint8_t *d, uint8_t v) { *d = v; }
-static char sd_folder[] = "/DOOM32XSD/";
+static char sd_folder[] = "/DOOM32X_SDFX/";
 uint8_t vgm_lzss_buf[0x8000];
 #include "../d32xr/src-md/x7_sd.h"
 

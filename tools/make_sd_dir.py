@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""make_sd_dir.py <the disc's files> <out folder> - CARTSD=1 (build.sh): the SD card's DOOM32XSD/ folder.
+"""make_sd_dir.py <the disc's files> <out folder> - CARTSD=1 (build.sh): the SD card's DOOM32X_SDFX/ folder.
 
 Copies the disc's WADs (the files of its root, no folders) into <out folder> and writes DIR.BIN there: the
 listing the game's WAD menu reads (src-md/sd_fs.c sd_dir), in the Sega CD's ReadDir form - per file its name,
