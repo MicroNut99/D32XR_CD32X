@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""rvlint.py <m68k.elf> - CARTX=1 (22 Dec 2026): no code that runs with RV = 1 may read the cart (0x880000-0x9FFFFF): on
+"""rvlint.py <m68k.elf> - CARTSD=1 (CARTX 22 Dec 2026, the PRO from V12): no code that runs with RV = 1 may read the cart (0x880000-0x9FFFFF): on
 the console that read never ends (the X7's SD probe, runs 5D01-5D03, and the first X7 DOOM: black screens).
 
-Looks in the LINKED 68000 program at every function of src-md/x7_sd.h that runs with RV = 1 (all in work RAM) for an
+Looks in the LINKED 68000 program at every function of src-md/x7_sd.h and sd_fs.c that runs with RV = 1 (all in work RAM) for an
 address in the cart: a string or table gcc put in .rodata, a library call.  Any one stops the build."""
 import re, shutil, subprocess, sys
 P = next(p for p in ('/opt/d32xr-dk/opt/toolchains/sega/m68k-elf/bin/m68k-elf-', 'm68k-elf-') if shutil.which(p + 'nm'))
 elf = sys.argv[1]
-RV1 = re.compile(r'^(x_cs|x_spi|x_cmd|x_wsec|fb_byte|st_\w+|g_(cmd|idle|close|words|bytes|write|bank|cclear|cached))(\.|$)')
+RV1 = re.compile(r'^(x_cs|x_spi|x_cmd|x_wsec|fb_byte|st_\w+|g_(cmd|idle|close|words|bytes|write|bank|cclear|cached)|put16|put32|ed_\w+|ram_(probe|finfo|select|block|tomem|go|song|songrd))(\.|$)')
 out = lambda *a: subprocess.run([P + a[0], *a[1:]], capture_output=True, text=True, check=True).stdout
 bad, seen, cur = [], 0, None
 for l in out('nm', elf).splitlines():

@@ -1146,8 +1146,16 @@ static void S_StartSong2(int musiclump, int looping, int cdtrack)
 	char filename[64];
 	lumpinfo_t *l;
 #endif
+	int mt = musictype;
 
-	if (musictype == mustype_cd)
+#ifdef CARTSD
+	/* V12 (23 Dec 2026): "CD" with nothing to play it from - no disc and no MUSnn.BIN, or those files but no FPGA core -
+	   plays the game's FM music instead of nothing */
+	if (mt == mustype_cd && (!S_CDAvailable() || mars_num_cd_tracks < 2 || (!mcd_avail && !fx_music)))
+		mt = mustype_fm;
+#endif
+
+	if (mt == mustype_cd)
 	{
 		if (S_CDAvailable())
 		{
@@ -1171,7 +1179,7 @@ static void S_StartSong2(int musiclump, int looping, int cdtrack)
 			return;
 		}
 	}
-	else if (musictype == mustype_fm)
+	else if (mt == mustype_fm)
 	{
 		if (musiclump <= num_music)
 			playtrack = musiclump;
@@ -1185,7 +1193,7 @@ static void S_StartSong2(int musiclump, int looping, int cdtrack)
 		if (curmusic == musiclump && muslooping == looping)
 			return;
 	}
-	else if (musictype == mustype_spcm)
+	else if (mt == mustype_spcm)
 	{
 		char name[9];
 
@@ -1216,20 +1224,20 @@ static void S_StartSong2(int musiclump, int looping, int cdtrack)
 	muslooping = looping;
 	oldmusvol = -1; // force-update music volume
 
-	if (musictype == mustype_none || playtrack == 0)
+	if (mt == mustype_none || playtrack == 0)
 		return;
 
 	Mars_StopTrack();
 
 #ifndef DISABLE_CDFS
-	if (musictype == mustype_spcm)
+	if (mt == mustype_spcm)
 	{
 		Mars_PlayTrack(0, playtrack, filename, -1, 0, looping);
 		return;
 	}
 #endif
 
-if (musictype == mustype_cd)
+if (mt == mustype_cd)
 	{
 		S_PlayCDTrack(playtrack, looping);
 		return;

@@ -1113,8 +1113,8 @@ cart_write:
         bra     main_loop
 .endif
 
-.ifdef CARTX
-| CARTX (the X series): no MegaSD either (tools/build_game.sh leaves megasd.c out)
+.ifdef CARTSD
+| CARTSD (the X series; the PRO from V12): no MegaSD either (tools/build_game.sh leaves megasd.c out)
         .global MegaSD_PlayCDTrack, MegaSD_PauseCD, MegaSD_SetCDVolume
 MegaSD_PlayCDTrack:
 MegaSD_PauseCD:
@@ -1212,12 +1212,14 @@ cd32x_cart_copy:
 sd_park:
         movem.l d0/d2,-(sp)
         sh2_wait
+        move.b  #1,sd_parked        /* (vgm.c: the song's next piece may come from inside sd_read's bump_fm) */
         movem.l (sp)+,d0/d2
         rts
 
         .global sd_unpark
 sd_unpark:
         movem.l d0/d2,-(sp)
+        clr.b   sd_parked
         sh2_cont
         movem.l (sp)+,d0/d2
         rts
@@ -1323,13 +1325,13 @@ start_music:
         move.l  0xA15128,d1         /* offset in COMM8 */
         move.l  d1,-(sp)
 
-.ifndef CARTX
+.ifndef CARTSD
         tst.w   fm_rep              /* start playback of non-looping tracks synchronously */
         beq.b   05f
         move.w  #0,0xA15120         /* done (continue asycnronously) */
 05:
 .endif
-| CARTX (the X series): the song is read from the SD card with both SH2s parked (vgm.c, sh2_wait uses COMM0 / COMM2), so
+| CARTSD (the X series; the PRO from V12): the song is read from the SD card with both SH2s parked (vgm.c, sh2_wait uses COMM0 / COMM2), so
 | the SH2 must still be waiting on this command meanwhile: "done" for a looping track comes after (cartx_vgm_ok)
         /* we read VGM from CD */
         lea     vgm_lzss_buf,a1
@@ -1337,22 +1339,16 @@ start_music:
         jsr     vgm_cache_scd
         lea     12(sp),sp
 .ifdef CARTSD
-| CARTSD: vgm_cache_scd has no Word RAM to keep the music in (NULL): nothing plays
+| (NULL: no such song in the WAD, or a read error: nothing plays)
         tst.l   d0
         bne.b   cartsd_vgm_ok
-.ifndef CARTX
-        tst.w   fm_rep
-        bne     9f                  /* a looping track: "done" was sent already */
-.endif
         move.w  #0,0xA15120         /* done */
         bra     9f
 cartsd_vgm_ok:
-.ifdef CARTX
         tst.w   fm_rep
         beq.b   cartx_vgm_ok
         move.w  #0,0xA15120         /* done (continue asycnronously) */
 cartx_vgm_ok:
-.endif
 .endif
         move.l  d0,a1
         bra     06f
@@ -1561,10 +1557,17 @@ start_cd:
         move.b  #0x00,0xA1200E      /* acknowledge receipt of command result */
 
         cmpi.b  #'D,d0
-        bne.b   2f                  /* couldn't get disk info */
+        bne.w   2f                  /* couldn't get disk info */
         move.w  0xA12020,d0         /* BIOS status */
         cmpi.w  #0x1000,d0
-        bhs.b   2f                  /* open, busy, or no disc */
+        bhs.w   2f                  /* open, busy, or no disc */
+.ifdef CARTSD
+| (V12: an empty tray can look like a disc here, with nonsense for its tracks; a disc with one track has no CD music)
+        cmpi.b  #1,0xA12022         /* the first track */
+        bne.w   2f
+        cmpi.b  #2,0xA12023         /* the last track */
+        blo.w   2f
+.endif
         move.b  #1,cd_ok            /* we have a disc - try to play track */
 
         move.w  0xA12022,d0         /* first and last track */
@@ -1780,6 +1783,13 @@ read_cdstate:
         move.w  0xA12020,d0         /* BIOS status */
         cmpi.w  #0x1000,d0
         bhs.b   0f                  /* open, busy, or no disc */
+.ifdef CARTSD
+| (V12: an empty tray can look like a disc here, with nonsense for its tracks; a disc with one track has no CD music)
+        cmpi.b  #1,0xA12022         /* the first track */
+        bne.b   0f
+        cmpi.b  #2,0xA12023         /* the last track */
+        blo.b   0f
+.endif
         move.b  #1,cd_ok            /* we have a disc - get state info */
 
         move.w  0xA12022,d0         /* first and last track */

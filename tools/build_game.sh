@@ -52,13 +52,14 @@ if [ -n "${CARTSD:-}" ]; then
   sed -i '1i .equ CARTSD, 1' "$B/src-md/crt0.s" "$B/crt0.s"
   # FXDIAG="PROBEONLY NOROOM NOSTATUS" (any of them): the FPGA sound path in parts, for a console that locks (V5)
   for f in ${FXDIAG:-}; do sed -i "1i #define FXDIAG_$f 1" "$B/marssound.c"; done
+  echo > "$B/src-md/megasd.c"     # (no MD+ beside the SD card: its code's work RAM for the FM music, vgm.c)
   # CARTX=1 (build.sh CARTX=1): the Mega EverDrive X7 - the same files on its SD card, read by the game itself (x7_sd.h
   # in place of the MCU's client), the X7 probe's header (crt0.s), DOOM32X.SAV
   if [ -n "${CARTX:-}" ]; then
     sed -i '1i #define CARTX 1' "$B/src-md/sd_fs.c" "$B/src-md/vgm.c" "$B/src-md/scd_pcm.c" "$B/src-md/scd_roq.c" "$B/src-md/main.c" "$B/marssave.c" "$B/marshw.c" "$B/marssound.c" "$B/o_main.c"
     sed -i '1i .equ CARTX, 1' "$B/crt0.s" "$B/src-md/crt0.s"
     # (this ROM is for one kind of cart: the probes for the others, in work RAM, make room for its own card code)
-    echo > "$B/src-md/megasd.c"; echo > "$B/src-md/everdrive.c"
+    echo > "$B/src-md/everdrive.c"
     # the menus, the save, the text and the intermission are small rather than unrolled (nothing drawn in play)
     printf '%s\n' 'o_main.o gs_main.o marssave.o in_main.o f_main.o m_main.o i_main.o p_setup.o: CCFLAGS += -fno-unroll-loops' >> "$B/Makefile"
   fi
@@ -114,7 +115,7 @@ env $OPTS "$@" \
   make -j8 release ROOTDIR="$DK" GENDEV="$DK" TITLE="${TITLE:-Doom CD32X Fusion}" VERSION="${VERSION:-3.0}" \
   ${CARTCD_ED:+"MAPPER=SEGA SSF"} > build.log 2>&1 \
   || { grep -n -i -B2 -A2 " error\|undefined ref" build.log | head -40; echo "*** game build failed (build/d32xr/build.log)"; exit 1; }
-[ -n "${CARTX:-}" ] && { python3 "$HERE/tools/rvlint.py" "$B/src-md/m68k.elf" || exit 1; }
+[ -n "${CARTSD:-}" ] && { python3 "$HERE/tools/rvlint.py" "$B/src-md/m68k.elf" || exit 1; }
 cp D32XR.32x "$OUT"
 # CARTSD: the header's ROM end below fpga/doomsfx's window (romheaderfix wrote the file's size): the 32X's boot ROM reads
 # the cart up to it (PC 0x27C); the sum again over what it covers

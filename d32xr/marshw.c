@@ -446,6 +446,9 @@ void Mars_PlayTrack(char use_cda, int playtrack, const char *name, int offset, i
 
 	if (send_fn)
 	{
+		/* (V12: a song started from the options menu comes right after a flip was asked for: the name went into one
+		   buffer and the 68000 read it from the other) */
+		Mars_WaitFrameBuffersFlip();
 		fast_memcpy(backup, fb, 256);
 		ptr = Mars_StringToFramebuffer(name);
 		ptr = (void*)(((uintptr_t)ptr + 1 + 3) & ~3);

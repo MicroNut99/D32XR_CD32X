@@ -114,8 +114,8 @@ void scd_upload_buf(uint16_t buf_id, const uint8_t *data, uint32_t data_len)
     write_byte(0xA1200E, 0x00); // acknowledge receipt of command result
 }
 
-#ifdef CARTX
-/* CARTX (build.sh CARTX=1, 22 Dec 2026): the effects from SOUNDS.WAD on the EverDrive's SD card, so no disc is needed.
+#ifdef CARTSD
+/* CARTSD (the X series 22 Dec 2026, the PRO from V12): the effects from SOUNDS.WAD on the EverDrive's SD card, so no disc is needed.
    (The Sub-CPU's own command K reads them from the disc in the drive, and with none it never answers again.)  Each
    sound is read into the 68000's bank of Word RAM, then command B has the Sub-CPU copy it into PRG RAM; command E after
    it answers only when that copy is done and the banks have changed over, so the next sound goes to the right bank */

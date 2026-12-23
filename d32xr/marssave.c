@@ -292,8 +292,8 @@ void ReadEEProm(void)
 	musicvolume = 64;
 	viewportNum = R_DefaultViewportSize();
 #if defined(CARTSD) && !defined(CARTX)
-	/* CARTSD (build.sh CARTSD=1): no Sega CD - a disc WAD's FM music has nowhere to be kept (src-md/vgm.c), so the
-	   music starts as CD audio: MD+'s tracks (reset to FM below when there is no MD+) */
+	/* CARTSD (build.sh CARTSD=1): the music starts as CD audio - the SD card's MUSnn.BIN or a disc's tracks (FM when
+	   there are none, S_CDAvailable) */
 	musictype = mustype_cd;
 #else
 	/* (CARTX, the X series: a Sega CD is there, the FM music goes through its Word RAM, src-md/vgm.c) */

@@ -133,7 +133,7 @@ into the cart again.
 | 4. DOOM for the EverDrive | Mega EverDrive PRO (cartridge boot) | `CART=ED EDCD=1 NOPRELOAD=1 LOADER_CHECK=1 EDCD_VER=4 PAIN=1 ./build.sh 2>&1 \| tee build_log.txt` | `discs/D32XR_CD32X_R2_EDCD_DOOM_NP_V4_PAIN/` + `cd32x/subcpu/EDCD_DOOM_NP_V4_PAIN.32X` (the Pain Elemental) |
 | 4b. DOOM for the EverDrive, 16 MB (preload) | Mega EverDrive PRO (cartridge boot) | `CART=ED EDCD=1 LOADER_CHECK=1 EDCD_VER=4 PAIN=1 ./build.sh 2>&1 \| tee build_log.txt` | `discs/D32XR_CD32X_R2_EDCD_DOOM_V4_PAIN/` + `cd32x/subcpu/EDCD_DOOM_V4_PAIN.32X` (the Pain Elemental; SOUNDS, DOOM, DOOM II, RESURRECTION copied into the EverDrive's memory) |
 | 5. DOOM 32X+CD (cartridge + disc) | a flash cart with the 32X game (Mega EverDrive X3 / X5 / X7 / PRO) + the disc in the Sega CD | `CARTCD=1 PAIN=1 DISC_NAME=DOOM32XCD_V1 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32XCD_V1/`: `DOOM32XCD_V1.32x` (the cartridge ROM, for the SD card) + `DOOM32XCD_V1.cue` / `.bin` |
-| 6. DOOM from the SD card | Mega EverDrive PRO + 32X (+ a Sega CD for the CD audio and effects) | `CARTSD=1 PAIN=1 PLUTEX=1 DISC_NAME=DOOM32XSD_V4 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32XSD_V4/`: `DOOM32XSD_V4.32x` + `DOOM32XSD/` (the WADs, SOUNDS.WAD) - section "CARTSD" |
+| 6. DOOM from the SD card | Mega EverDrive PRO + 32X (+ a Sega CD for the CD audio and effects) | `CARTSD=1 PAIN=1 PLUTEX=1 DISC_NAME=DOOM32XSD_V12 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32XSD_V12/`: `DOOM32XSD_V12.32x` + `DOOM32XSD/` (the WADs, SOUNDS.WAD) - section "CARTSD" |
 | **7. DOOM from the SD card, Mega EverDrive X7** | Mega EverDrive X7 (X5: not tried) + 32X + a Sega CD (no disc needed) | `CARTX=1 PAIN=1 PLUTEX=1 DISC_NAME=DOOM32X_X7_V2 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32X_X7_V2/`: `DOOM32X_X7_V2.32x` + `DOOM32XSD/` (the PRO's folder and `DOOM32X.SAV`) - section "CARTX" |
 
 **With Plutonia's own walls, floors and skies** (`PLUTEX=1`, section "Plutonia's own walls, floors and
@@ -617,7 +617,7 @@ effects heard (the menu's and a pistol shot, through the Sega CD's PCM). V3: PLU
 | Hardware | 32X + Sega CD + flash cart | **32X + Mega EverDrive PRO**, a Sega CD for the audio |
 | The WADs | the disc's data track | the SD card's `DOOM32XSD/` folder, read by the 68000 through the EverDrive's MCU (`src-md/sd_fs.c`) |
 | Music | the disc's CD audio | the disc in the Sega CD; without one (V7, fpga/doomsfx kit 3) the same tracks as `MUSnn.BIN` from the SD card, played by the FPGA |
-| Sound effects | the Sega CD's PCM chip (SOUNDS.WAD) | the same, SOUNDS.WAD from the card (none without a Sega CD) |
+| Sound effects | the Sega CD's PCM chip (SOUNDS.WAD) | the FPGA's (fpga/doomsfx), or the Sega CD's: SOUNDS.WAD from the card, no disc needed (V12) |
 | FMV intro | yes | **left out** (it streams from the disc) |
 | Saves | the EverDrive's save bank | in bank 31, but not kept by the EverDrive (no save RAM in the header) |
 | Wall textures in 16 colours | 35 | 36 (SKINCUT: the SD code's 3 KB; build.sh `PROGKB`) |
@@ -640,6 +640,25 @@ The Sega CD's drive: the IDKFA disc (or the build's own `discs/<name>/<name>.cue
 
 Next: the saves kept (a file on the card through the MCU, or bank 31 another way); the WADs copied into the PSRAM by the
 MCU's bulk copy (~5 MB/s) at the game select - the fast level loading.
+
+### V12 (23 Dec 2026): FM music, and a Sega CD with no disc
+
+**Seen in ares only so far.** V11's "FM" played nothing: the song was asked of the Sega CD's disc, or had no Word RAM to go
+to. V11 with a Sega CD and an empty tray asked its Sub-CPU for the effects from a disc, which it never answers.
+
+- **FM with a Sega CD** (as CARTX): the song's lump is read from the SD card into Word RAM (`vgm.c vgm_cache_scd`).
+- **FM with no Sega CD:** the MCU copies the song into the first PSRAM's free half (FCI `0x400000`, cart bank 8: the game is
+  banks 0-7; `sd_fs.c sd_song`). The 68000 fetches about 700 bytes of it at a time into `song_buf` (`vgm.c song_need`): both SH2s
+  parked, RV = 1, window 6 (`0xA130FC`) on bank 8 for the copy and back to 6. That is once every second or two; the frame rate is
+  V11's in ares (14.5 and 14.5 pictures a second, REVOLUTION's MAP01). Run on a PC over all 202 songs of the 9 WADs, every
+  byte comes out as from the whole song. **Missing there: the PCM drums of some TNT songs** (they play from the song's own memory).
+- **The effects from the Sega CD** come from SOUNDS.WAD on the card through Word RAM (`scd_pcm.c`), no disc needed.
+- **CDA with nothing to play** (no disc, no `MUSnn.BIN`, or no FPGA core) plays the FM music. An empty tray whose Sub-CPU
+  reports nonsense tracks is no disc (`crt0.s read_cdstate`, `start_cd`: the first track must be 1, the last 2 or more).
+- **A song started from the options menu** was silent: its file name was written to the frame buffer while a flip was still
+  pending, and the 68000 read the other buffer (`marshw.c Mars_PlayTrack` waits for the flip now; X7_V2 has the fault).
+- PLUTONIA.WAD has its own FM songs now. MegaSD's code is left out (its work RAM holds `song_buf`); 818 bytes of the 68000's
+  stack were never used in play. `tools/rvlint.py` checks the PRO's build too.
 
 ## The cart
 

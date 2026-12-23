@@ -58,9 +58,8 @@ void sd_diag(uint16_t c)
 
 extern void sd_park(void);              /* crt0.s: both SH2s wait in SDRAM (sh2_wait) */
 extern void sd_unpark(void);            /* crt0.s: sh2_cont */
-#ifdef CARTX
 extern void bump_fm(void);              /* crt0.s: the FM music's buffer filled */
-#endif
+uint8_t sd_parked = 0;                  /* sd_park's: both SH2s wait now */
 
 uint16_t sd_diagw[4];                   /* the probe's raw words (crt0.s read_cdstate -> COMM8, COMM12; gs_main.c shows them) */
 uint16_t sd_ok = 0;                     /* 2 when the folder was found: read_cdstate ORs it into the state */
@@ -94,6 +93,11 @@ static int ram_select(int reopen, int32_t pos) SD_ATTR;
 static int ram_block(uint8_t *d, uint16_t n) SD_ATTR;
 #endif
 static int ram_tomem(uint32_t dest, uint32_t max) SD_ATTR;
+#ifndef CARTX
+static int ram_go(uint32_t dest, uint32_t size) SD_ATTR;
+static int ram_song(uint32_t n) SD_ATTR;
+static void ram_songrd(volatile uint16_t *d, uint32_t ofs, uint16_t n) SD_ATTR;
+#endif
 
 static void put16(uint16_t v) { ED_DATA = (uint8_t)(v >> 8); ED_DATA = (uint8_t)v; }
 static void put32(uint32_t v) { put16((uint16_t)(v >> 16)); put16((uint16_t)v); }
@@ -456,14 +460,30 @@ static int ram_block(uint8_t *d, uint16_t n)
    DOOM's 4 MB never maps it), where the FPGA's sound core reads it; the SH2s are parked (a copy owns the cart: the
    SDCard-DeepStorage rules). krikzz's ed_halt_app as the DeepStorage probe: SYSSTAT 2, the go byte, then SYSSTAT's strobe
    (55A8 then 55A0) with bit 1 (busy) clear. 0 = copied, else what failed */
+uint8_t sd_nobump = 0;                  /* the music's own load (vgm.c): bump_fm would read a half-filled buffer */
 static char sd_bankfile[] = "SFXBANK.BIN";
 uint16_t sd_bank_st = 0xFFFF;           /* (for a diagnostic) */
 /* the file sd_path into the cart at dest (FCI address), at most max bytes; 0 = copied (also used for MUSnn.BIN) */
+static int ram_go(uint32_t dest, uint32_t size)      /* (RV = 1, the file open and at its place) */
+{
+    uint16_t s;
+    uint32_t n;
+    ed_cmd(0xCB); put32(dest); put32(size);             /* FRD_MEM */
+    ED_SYS = 0x02;
+    ED_DATA = 0;
+    for (n = 0; n < 9000000UL; n++) {
+        s = ED_SYS; if ((s & 0xFFF8) != 0x55A8) continue;
+        s = ED_SYS; if ((s & 0xFFF8) != 0x55A0) continue;
+        if (!(s & 0x02))
+            return 0;
+    }
+    return 0x300;
+}
+
 static int ram_tomem(uint32_t dest, uint32_t max)
 {
-    uint16_t sr, s;
+    uint16_t sr;
     int32_t size = 0;
-    uint32_t n;
     int r;
     RV_ON(sr);
     r = ed_finfo(sd_path, &size);
@@ -472,21 +492,48 @@ static int ram_tomem(uint32_t dest, uint32_t max)
     ed_cmd(0xC9); ED_DATA = 0x01; ed_str(sd_path);     /* FOPN, FA_READ */
     r = ed_status();
     if (r) { ed_flush(); RV_OFF(sr); return 0x200 | r; }
-    ed_cmd(0xCB); put32(dest); put32((uint32_t)size);   /* FRD_MEM */
-    ED_SYS = 0x02;
-    ED_DATA = 0;
-    for (n = 0, r = 0x300; n < 9000000UL; n++) {
-        s = ED_SYS; if ((s & 0xFFF8) != 0x55A8) continue;
-        s = ED_SYS; if ((s & 0xFFF8) != 0x55A0) continue;
-        if (s & 0x02) continue;
-        r = 0;
-        break;
-    }
+    r = ram_go(dest, (uint32_t)size);
     ed_cmd(0xCE);                       /* FCLOSE */
     (void)ed_status();
     ed_flush();
     RV_OFF(sr);
     return r;
+}
+
+/* V12 (23 Dec 2026, the owner: "add FM music back"): a WAD's FM song with no Sega CD, so no Word RAM to keep it in.  The
+   MCU copies it into the first PSRAM's free half (FCI 0x400000, cart bank 8: DOOM's 4 MB are banks 0-7), and the 68000
+   reads it from there a piece at a time (vgm.c song_need): window 6 (cart 0x300000) shows bank 8 for that copy only, both
+   SH2s waiting in SDRAM */
+#define SONG_FCI    0x400000UL
+#define SONG_BANK   8
+#define CTRL6       (*(volatile uint16_t *)0xA130FC)
+
+/* n bytes from the open file's place (ram_select) to the song's */
+static int ram_song(uint32_t n)
+{
+    uint16_t sr;
+    int r;
+    RV_ON(sr);
+    r = ram_go(SONG_FCI, n);
+    if (!r)
+        r = ed_status();
+    if (r)
+        ed_flush();
+    RV_OFF(sr);
+    return r;
+}
+
+/* n (even) bytes of the song from ofs (even) to d (even) */
+static void ram_songrd(volatile uint16_t *d, uint32_t ofs, uint16_t n)
+{
+    uint16_t sr;
+    volatile uint16_t *s = (volatile uint16_t *)(0x300000UL + ofs);
+    RV_ON(sr);
+    CTRL6 = SONG_BANK;
+    for (n >>= 1; n; n--)
+        *d++ = *s++;
+    CTRL6 = 6;
+    RV_OFF(sr);
 }
 
 #endif /* CARTX */
@@ -556,6 +603,35 @@ uint16_t sd_music(uint32_t track)
 /* crt0.s sfx_pack (22 Dec 2026, the owner: the sound packs in the Audio options): bank n (0 SFXBANK.BIN, the game's own;
    1 SFXPK.BIN, Perkristian's; 2 SFXBR.BIN, Brutal's: fpga/doomsfx/tools/make_sfxbank.py --pack) over the one in the
    second PSRAM (0x800000, 2 MB at most). A missing file leaves the bank as it was. 0x5342 when copied, else 0 */
+/* vgm.c: the song (length bytes at pos of file id) into the cart: 0 = there */
+int sd_song(int id, int32_t pos, int32_t length)
+{
+    int r;
+    if (id < 0 || id >= sd_count || pos < 0 || length <= 0 || length > 0x80000 || pos + length > sd_sizes[id])
+        return -1;
+    if (!sd_make_path(sd_names[id]))
+        return -1;
+    sd_park();
+    r = ram_select(sd_open_now != id, pos);
+    if (!r)
+        r = ram_song((uint32_t)length);
+    sd_open_now = r ? -1 : id;
+    sd_pos_now = -1;                    /* (the MCU's place: after the song, set again by the next read) */
+    sd_unpark();
+    return r;
+}
+
+/* vgm.c: n bytes of it to d, the SH2s parked for the copy unless they are already */
+void sd_songrd(void *d, uint32_t ofs, uint16_t n)
+{
+    uint8_t p = sd_parked;
+    if (!p)
+        sd_park();
+    ram_songrd(d, ofs, n);
+    if (!p)
+        sd_unpark();
+}
+
 static char sd_bank1[] = "SFXPK.BIN";
 static char sd_bank2[] = "SFXBR.BIN";
 uint16_t sd_sfxpack(uint32_t n)
@@ -692,10 +768,8 @@ int32_t sd_read(int id, int32_t pos, void *dst, int32_t len)
         d += n;
         done += n;
         sd_pos_now += n;
-#ifdef CARTX
         if (!sd_nobump && !(done & 0x7FF))      /* the FM music goes on while a level loads */
             bump_fm();
-#endif
     }
     sd_unpark();
     return done;

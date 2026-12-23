@@ -64,6 +64,65 @@ extern int64_t scd_open_file(const char *name);
 extern void scd_read_sectors(void *ptr, int lba, int len, void (*wait)(void));
 extern void scd_switch_to_bank(int bank);
 
+#if defined(CARTSD) && !defined(CARTX)
+/* V12 (23 Dec 2026): a song in the EverDrive PRO's memory (sd_fs.c sd_song), read through song_buf: lzss_read takes at
+   most n + n / 8 + 4 bytes of it for n bytes of music, so that much is there before every read; what is left moves to
+   the start and the rest is filled, every second or two */
+#define SONG_BUF    1024
+#define SONG_CHUNK  256
+extern int sd_song(int id, int32_t pos, int32_t length);
+extern void sd_songrd(void *d, uint32_t ofs, uint16_t n);
+static uint8_t song_buf[SONG_BUF] __attribute__((aligned(4)));
+static int32_t song_len = 0;    /* the song's length when it plays from there, else 0 */
+static int32_t song_pos;        /* the next byte of it to fetch (even) */
+static uint16_t song_have;      /* song_buf's bytes */
+
+static void song_need(uint16_t n)
+{
+    uint16_t at = vgm_lzss.input - song_buf, i, m;
+
+    if (song_pos >= song_len || (uint16_t)(song_have - at) >= n + n / 8 + 4)
+        return;
+    at &= ~1;                   /* the copy is by words */
+    for (i = at; i < song_have; i += 2)
+        *(uint16_t *)(song_buf + i - at) = *(uint16_t *)(song_buf + i);
+    song_have -= at;
+    vgm_lzss.input -= at;
+    m = SONG_BUF - song_have;
+    if (m > song_len - song_pos)
+        m = (song_len - song_pos + 1) & ~1;
+    sd_songrd(song_buf + song_have, song_pos, m);
+    song_have += m;
+    song_pos += m;
+}
+
+static void song_start(void)
+{
+    song_pos = 0;
+    song_have = 0;
+    vgm_lzss.input = song_buf;
+}
+
+static int song_read(uint16_t length)
+{
+    int r = 0;
+    while (length) {
+        uint16_t n = length > SONG_CHUNK ? SONG_CHUNK : length;
+        int k;
+        song_need(n);
+        k = lzss_read(&vgm_lzss, n);
+        r += k;
+        if (k < n)
+            break;
+        length -= n;
+    }
+    return r;
+}
+#define lzss_get(n) (song_len ? song_read(n) : lzss_read(&vgm_lzss, n))
+#else
+#define lzss_get(n) lzss_read(&vgm_lzss, n)
+#endif
+
 static int vmg_find_rf5c68_dataofs(const uint8_t* data, int *len)
 {
     const uint8_t *data_start = data;
@@ -107,6 +166,22 @@ int vgm_setup(void* fm_ptr)
     }
 
     lzss_setup(&vgm_lzss, fm_ptr, vgm_lzss_buf, VGM_LZSS_BUF_SIZE);
+
+#if defined(CARTSD) && !defined(CARTX)
+    if (fm_ptr != song_buf)
+        song_len = 0;           /* a song of the ROM's own, or in Word RAM */
+    if (song_len) {
+        /* (its PCM drums, TNT's songs, are left out: they play from the song's own memory, which only shows for a moment) */
+        song_start();
+        pcm_baseoffs = 0;
+        rf5c68_num_loops = 0;
+        rf5c68_dataofs = 0;
+        rf5c68_datalen = 0;
+        vgm_ptr = vgm_lzss_buf;
+        vgm_preread_len = 0;
+        return vgm_read();
+    }
+#endif
 
     s = lzss_compressed_size(&vgm_lzss);
     pcm_baseoffs = s < vgm_size ? s : 0;
@@ -165,6 +240,10 @@ int vgm_setup(void* fm_ptr)
 void vgm_reset(void)
 {
     lzss_reset(&vgm_lzss);
+#if defined(CARTSD) && !defined(CARTX)
+    if (song_len)
+        song_start();
+#endif
     vgm_preread_len = 0;
     vgm_ptr = vgm_lzss_buf;
 }
@@ -176,7 +255,7 @@ int vgm_read2(int length)
     if (length > vgm_preread_len)
     {
         l = vgm_preread_len;
-        r = lzss_read(&vgm_lzss, length - l);
+        r = lzss_get(length - l);
     }
     else
     {
@@ -200,12 +279,12 @@ int vgm_preread(int length)
     if (vgm_preread_len + length > VGM_MAX_READAHEAD)
         length = VGM_MAX_READAHEAD - vgm_preread_len;
 
-    r = lzss_read(&vgm_lzss, length);
+    r = lzss_get(length);
     vgm_preread_len += r;
     return r;
 }
 
-#ifdef CARTX
+#ifdef CARTSD
 extern uint8_t sd_nobump;
 extern int32_t sd_open(const char *name);
 extern int32_t sd_read(int id, int32_t pos, void *dst, int32_t len);
@@ -218,13 +297,25 @@ void *vgm_cache_scd(const char *name, int offset, int length)
     uint8_t *ptr;
 
 #ifdef CARTSD
-    /* CARTSD: no Sega CD, so no Word RAM to keep a disc WAD's FM music in - crt0.s start_music plays nothing
-       (the CD music option plays MD+'s tracks) */
-    if (!cd_ok)
-        return NULL;
+    /* CARTSD with no Sega CD: no Word RAM to keep the song in - the PRO's own memory (song_need above); nothing on
+       the X series, which has no copy by its MCU */
+#ifndef CARTX
+    song_len = 0;
 #endif
+    if (!cd_ok) {
 #ifdef CARTX
-    /* CARTX (the X series): the song's lump from the WAD on the SD card, straight into the 68000's bank of Word RAM - the
+        return NULL;
+#else
+        blk = sd_open(name);
+        if (blk < 0 || length <= 0 || sd_song(blk, offset, length))
+            return NULL;
+        song_len = length;
+        return song_buf;
+#endif
+    }
+#endif
+#ifdef CARTSD
+    /* CARTSD (the X series; the PRO from V12): the song's lump from the WAD on the SD card, straight into the 68000's bank of Word RAM - the
        Sub-CPU's file commands read a disc, and with none in the drive they never answer */
     (void)lo; (void)blk; (void)blks; (void)flength; (void)foffset;
     blk = sd_open(name);
@@ -286,6 +377,10 @@ void vgm_play_dac_samples(int offset, int length, int freq)
     extern uint16_t dac_freq, dac_len, dac_center;
     extern void *dac_samples;
 
+#if defined(CARTSD) && !defined(CARTX)
+    if (song_len)
+        return;
+#endif
     if (dac_freq != freq)
     {
         int cycle;

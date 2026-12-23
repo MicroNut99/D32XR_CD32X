@@ -61,7 +61,11 @@ int main(void)
     megasd_ok = 0;
     everdrive_ok = 1;
 #else
+#ifdef CARTSD
+    megasd_ok = 0;              /* (V12: no MD+ beside the SD card, so none of its code in work RAM) */
+#else
     megasd_ok = InitMegaSD();
+#endif
     everdrive_ok = 0;
 
     /* only attempt a MEDPro detection if a MegaSD is not present or is fake */
