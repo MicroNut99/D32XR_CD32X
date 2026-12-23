@@ -53,6 +53,9 @@ if [ -n "${CARTSD:-}" ]; then
   # FXDIAG="PROBEONLY NOROOM NOSTATUS" (any of them): the FPGA sound path in parts, for a console that locks (V5)
   for f in ${FXDIAG:-}; do sed -i "1i #define FXDIAG_$f 1" "$B/marssound.c"; done
   echo > "$B/src-md/megasd.c"     # (no MD+ beside the SD card: its code's work RAM for the FM music, vgm.c)
+  # the 68000 program's data packed (V13, tools/kos_data.py): room for Fusion's IWAD unchanged
+  sed -i "s|^\t\$(OBJC) -O binary \$< \$(TARGET).bin|&\n\tpython3 $HERE/tools/kos_data.py \$< \$(TARGET).bin \$(OBJC)|" "$B/src-md/Makefile"
+  sed -i "s|^\tmake -C cd$|&\n\tpython3 $HERE/tools/kos_data.py --file cd/cd.bin|" "$B/src-md/Makefile"
   # CARTX=1 (build.sh CARTX=1): the Mega EverDrive X7 - the same files on its SD card, read by the game itself (x7_sd.h
   # in place of the MCU's client), the X7 probe's header (crt0.s), DOOM32X.SAV
   if [ -n "${CARTX:-}" ]; then
@@ -60,9 +63,9 @@ if [ -n "${CARTSD:-}" ]; then
     sed -i '1i .equ CARTX, 1' "$B/crt0.s" "$B/src-md/crt0.s"
     # (this ROM is for one kind of cart: the probes for the others, in work RAM, make room for its own card code)
     echo > "$B/src-md/everdrive.c"
-    # the menus, the save, the text and the intermission are small rather than unrolled (nothing drawn in play)
-    printf '%s\n' 'o_main.o gs_main.o marssave.o in_main.o f_main.o m_main.o i_main.o p_setup.o: CCFLAGS += -fno-unroll-loops' >> "$B/Makefile"
   fi
+  # the menus, the save, the text and the intermission are small rather than unrolled (nothing drawn in play)
+  printf '%s\n' 'o_main.o gs_main.o marssave.o in_main.o f_main.o m_main.o i_main.o p_setup.o: CCFLAGS += -fno-unroll-loops' >> "$B/Makefile"
   # CARTSD_DIAG=1: the Genesis backdrop colour at each step (sd_fs.c sd_probe, main.c) - for a console that stops
   [ -n "${CARTSD_DIAG:-}" ] && sed -i '1i #define CARTSD_DIAG 1' "$B/src-md/sd_fs.c" "$B/src-md/main.c"
 fi

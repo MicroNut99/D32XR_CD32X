@@ -11,6 +11,18 @@ The game is DOOM CD32X Fusion v3.0, built from the D32XR team's source (viciious
 others), built on Calico DOOM (James Haley, Samuel Villarreal, Rebecca Heineman); the music is Andrew Hulshult's IDKFA,
 Buckethead's and THORR's SIGIL albums, James Paddock's MIDIs. Everyone, with what they made: [CREDITS.md](CREDITS.md).
 
+## The games (23 Dec 2026)
+
+**Every version has Fusion's own four games and nothing else: DOOM (DOOM ULTIMATE on the EverDrive versions' menus), DOOM II,
+RESURRECTION, TNT MINI - Fusion's files, byte for byte (`build.sh` stops if they are not).**
+
+The games converted from PC WADs - PLUTONIA, TNT Evilution, Demonfear, Doom 2 the Way id Did, Revolution, Scythe, SIGIL,
+SIGIL II - are out of every release. Where their walls, floors and skies did not fit in the 32X's memory, the converter put
+Fusion's in their place: 1,170 in TNT's 28 maps, 940 in Doom 2 the Way id Did, 755 in Revolution, 353 in Demonfear, 236 in
+Scythe, 90 in PLUTONIA, and most of the skies. They come back when they have their real textures. `ADDED_WADS=1` still builds
+them for that work, never for a release; the sections on them below are kept as notes. The Pain Elemental (`PAIN=1`) is off
+too: it changes DOOM_II.WAD and makes some of Fusion's walls 16 colours.
+
 ## Cart features
 
 - **Fast load.** The first boot copies the game into the RAM cart (and, on the 16 MB cart, the main
@@ -137,7 +149,7 @@ into the cart again.
 | 4. DOOM for the EverDrive | Mega EverDrive PRO (cartridge boot) | `CART=ED EDCD=1 NOPRELOAD=1 LOADER_CHECK=1 EDCD_VER=4 PAIN=1 ./build.sh 2>&1 \| tee build_log.txt` | `discs/D32XR_CD32X_R2_EDCD_DOOM_NP_V4_PAIN/` + `cd32x/subcpu/EDCD_DOOM_NP_V4_PAIN.32X` (the Pain Elemental) |
 | 4b. DOOM for the EverDrive, 16 MB (preload) | Mega EverDrive PRO (cartridge boot) | `CART=ED EDCD=1 LOADER_CHECK=1 EDCD_VER=4 PAIN=1 ./build.sh 2>&1 \| tee build_log.txt` | `discs/D32XR_CD32X_R2_EDCD_DOOM_V4_PAIN/` + `cd32x/subcpu/EDCD_DOOM_V4_PAIN.32X` (the Pain Elemental; SOUNDS, DOOM, DOOM II, RESURRECTION copied into the EverDrive's memory) |
 | 5. DOOM 32X+CD (cartridge + disc) | a flash cart with the 32X game (Mega EverDrive X3 / X5 / X7 / PRO) + the disc in the Sega CD | `CARTCD=1 PAIN=1 DISC_NAME=DOOM32XCD_V1 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32XCD_V1/`: `DOOM32XCD_V1.32x` (the cartridge ROM, for the SD card) + `DOOM32XCD_V1.cue` / `.bin` |
-| 6. DOOM from the SD card | Mega EverDrive PRO + 32X (+ a Sega CD for the CD audio and effects) | `CARTSD=1 PAIN=1 PLUTEX=1 DISC_NAME=DOOM32XSD_V12 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32XSD_V12/`: `DOOM32XSD_V12.32x` + `DOOM32XSD/` (the WADs, SOUNDS.WAD) - section "CARTSD" |
+| 6. DOOM from the SD card | Mega EverDrive PRO + 32X (+ a Sega CD for the CD audio and effects) | `CARTSD=1 DISC_NAME=DOOM32XSD_V13 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32XSD_V13/`: `DOOM32XSD_V13.32x` + `DOOM32XSD/` (the WADs, SOUNDS.WAD) - section "CARTSD" |
 | **7. DOOM from the SD card, Mega EverDrive X7** | Mega EverDrive X7 (X5: not tried) + 32X + a Sega CD (no disc needed) | `CARTX=1 PAIN=1 PLUTEX=1 DISC_NAME=DOOM32X_X7_V2 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32X_X7_V2/`: `DOOM32X_X7_V2.32x` + `DOOM32XSD/` (the PRO's folder and `DOOM32X.SAV`) - section "CARTX" |
 
 **With Plutonia's own walls, floors and skies** (`PLUTEX=1`, section "Plutonia's own walls, floors and
@@ -667,6 +679,15 @@ to. V11 with a Sega CD and an empty tray asked its Sub-CPU for the effects from 
   it; without the file the game starts at the menu. The X7 build still leaves it out.
 - PLUTONIA.WAD has its own FM songs now. MegaSD's code is left out (its work RAM holds `song_buf`); 818 bytes of the 68000's
   stack were never used in play. `tools/rvlint.py` checks the PRO's build too.
+
+### V13 (23 Dec 2026): Fusion's games only
+
+- DOOM ULTIMATE, DOOM II, RESURRECTION, TNT MINI; no PAIN, no PLUTEX. **Fusion's IWAD is in the ROM byte for byte** (V1-V12
+  had walls made 16 colours to fit the Pain Elemental).
+- The room for it: the 68000's data (13,000 bytes) and the Sub-CPU's program (13,920) are Kosinski-packed in the ROM
+  (`tools/kos_data.py`: 6,864 and 9,785; unpacked at power-on and at the Sega CD's start by the `Kos_Decomp` that already
+  unpacks its BIOS). The ROM ends at `0x3FF1E6`.
+- Seen in ares: the four games with no Sega CD and with one whose tray is empty, FM music in each. Not on a console yet.
 
 ## The cart
 

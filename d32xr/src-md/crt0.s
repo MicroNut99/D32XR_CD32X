@@ -201,6 +201,14 @@ _start:
         dbra    d1,1b
 
 | Copy initialized variables from ROM to Work RAM
+.ifdef CARTSD
+| (V13: packed in the ROM, tools/kos_data.py)
+        lea     0x00FFFFE0,sp
+        move.l  a1,-(sp)                /* the start of Work RAM */
+        pea     __text_end
+        jsr     Kos_Decomp
+        addq.l  #8,sp
+.else
         lea     __text_end,a0
         move.w  #__data_size,d0
         lsr.w   #1,d0
@@ -208,6 +216,7 @@ _start:
 2:
         move.w  (a0)+,(a1)+
         dbra    d0,2b
+.endif
 
 |        lea     __stack,sp              /* set stack pointer to top of Work RAM */
 .ifdef CD32X

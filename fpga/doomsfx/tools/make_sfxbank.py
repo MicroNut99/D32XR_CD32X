@@ -168,6 +168,9 @@ def main():
             except Exception as e:
                 print('make_sfxbank: %s from the pack failed (%s): the default' % (nm, e))
         sounds.append((nm, x))
+    # a name that comes twice (Fusion's VILATK): the game looks it up from the end, so the first is never played - empty
+    last = {nm: i for i, (nm, _) in enumerate(sounds)}
+    sounds = [(nm, x if last[nm] == i else []) for i, (nm, x) in enumerate(sounds)]
     if pack is not None:
         # over 2 MB: the pack's sound that costs the most over the game's own goes back to the game's own, one at a
         # time (a long death or explosion kept whole rather than every sound cut short)
@@ -177,7 +180,7 @@ def main():
         while sum(len(x) for x in cur.values()) > limit:
             nm = max((n for n in cur if n.upper() in pack and n not in back), key=lambda n: len(cur[n]) - len(default[n]))
             cur[nm] = default[nm]; back.append(nm)
-        sounds = [(nm, cur[nm]) for nm, _ in sounds]
+        sounds = [(nm, cur[nm] if last[nm] == i else []) for i, (nm, _) in enumerate(sounds)]
         taken -= len(back)
         print('make_sfxbank: %d of the pack\'s sounds back to the game\'s own to fit 2 MB: %s' % (len(back), ' '.join(back)))
     count = len(sounds)

@@ -355,7 +355,11 @@ uint16_t InitCD(void)
     /*
      * Copy Sub-CPU program to Program RAM at 0x06000
      */
+#ifdef CARTSD
+    Kos_Decomp((uint8_t *)&Sub_Start, (uint8_t *)(MCD_BASE + 0x26000));    /* (V13: packed, tools/kos_data.py) */
+#else
     memcpy((char *)(MCD_BASE + 0x26000), (char *)&Sub_Start, (int)&Sub_End - (int)&Sub_Start);
+#endif
 
     write_byte(0xA1200E, 0x00); // clear main comm port
     write_byte(0xA12002, 0x2A); // write-protect up to 0x05400

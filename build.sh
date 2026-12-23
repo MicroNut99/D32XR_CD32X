@@ -134,6 +134,13 @@ if [ -n "${CARTCD:-}" ]; then
 [ -n "${BRAMSAVE:-}" ] && [ -z "${EDX:-}" ] && { echo "*** CARTCD=1 BRAMSAVE=1 is for EDX=1 only - stopping"; exit 1; }
   ED_TAG="_32XCD${ED_TAG}"
 fi
+# ADDED_WADS=1 (off by default; the owner, 23 Dec 2026: "remove all of the added wads. Make sure only the orginal WADs are
+# on the menu"): the games converted from PC WADs (PLUTONIA, TNT Evilution, the megawads, SIGIL). Their maps have walls,
+# floors and skies replaced by Fusion's where their own do not fit, so no release has them. Without it every version has
+# Fusion's own games only - DOOM, DOOM II, RESURRECTION, TNT MINI - byte for byte (checked below), and no PLUTEX.
+ADDED_WADS="${ADDED_WADS:-}"; [ "$ADDED_WADS" = 0 ] && ADDED_WADS=""
+[ -n "${PLUTEX:-}" ] && [ -z "$ADDED_WADS" ] && { echo "*** PLUTEX=1 is Plutonia's: it needs ADDED_WADS=1 (not for a release) - stopping"; exit 1; }
+[ "$MUSIC" = sigil ] && [ -z "$ADDED_WADS" ] && { echo "*** the SIGIL disc is converted WADs only: it needs ADDED_WADS=1 (not for a release) - stopping"; exit 1; }
 # PLUTEX=1 (off by default; the owner, 28 Oct 2026: "Fix Plutonia's missing elements"): Plutonia's own walls,
 # floors and skies in place of the look-alikes. The cart's memory is RAM (the RAM cart, the EverDrive's PSRAM),
 # so the game writes its own image while it runs: the base game's textures and flats Plutonia never uses itself
@@ -204,7 +211,7 @@ for f in $CUT; do rm -rf "$DISC/$f"; done
 PIP="${PLUT_INTERPIC:-}"
 if [ -z "$PIP" ]; then for f in "$DATA/plutonia_interpic.png" "$DATA/plutonia_interpic.jpg"; do [ -f "$f" ] && { PIP="$f"; break; }; done; fi
 [ -n "$PIP" ] && [ ! -f "$PIP" ] && { echo "*** PLUT_INTERPIC: $PIP not found - stopping"; exit 1; }
-if [ -f "$DATA/plutonia.wad" ] && [ -z "$ROMMAPS" ]; then
+if [ -n "$ADDED_WADS" ] && [ -f "$DATA/plutonia.wad" ] && [ -z "$ROMMAPS" ]; then
   echo "==> PLUTONIA.WAD (from data/plutonia.wad${HIRES:+}, budgets ${PLUT_BUDGETS:-tools/plutonia_budgets.txt})"
   [ -n "$PIP" ] && echo "    intermission picture: $PIP"
   PK="$(ls "$DATA"/hires/*.pk3 2>/dev/null | head -1)"; [ "${HIRES:-1}" = 0 ] && PK=""
@@ -221,7 +228,7 @@ fi
 # block: with TNT's base textures kept too the block shrank from 264 to 190 KB and Plutonia lost MAP28 / MAP29
 # (tried 22 Dec 2026), so MAP20, MAP21, MAP27 and MAP31 (190-208 KB of level data) stay out; the block is put
 # back from PLUTONIA.WAD before a TNT map, as for DOOM's
-if [ -f "$DATA/tnt.wad" ] && [ -z "$ROMMAPS" ]; then
+if [ -n "$ADDED_WADS" ] && [ -f "$DATA/tnt.wad" ] && [ -z "$ROMMAPS" ]; then
   echo "==> TNT_EVILUTION.WAD (from data/tnt.wad)"
   PK="$(ls "$DATA"/hires/*.pk3 2>/dev/null | head -1)"; [ "${HIRES:-1}" = 0 ] && PK=""
   python3 "$HERE/tools/make_game.py" --game tnt --pc "$DATA/tnt.wad" --base "$DATA/doom32xf.wad" --fusion "$DATA/fusion" \
@@ -249,7 +256,7 @@ DEMONFEAR.WAD|dmonfear|Dmonfear.wad|Demonfear|Dfearlvl.txt|-}"
 # MEMENTO_MORI_2.WAD|mm2|MM2.WAD|Memento Mori II|MM2.TXT|-
 # PLUTONIA_2.WAD|pl2|PL2.WAD|Plutonia 2|PL2.DEH|-
 # NO_REST.WAD|nerve|NERVE.WAD|No Rest for the Living|-|MAP04=MAP09,MAP09>MAP05" puts them back
-if [ -f "$DATA/doom2.wad" ] && [ -z "$ROMMAPS" ]; then
+if [ -n "$ADDED_WADS" ] && [ -f "$DATA/doom2.wad" ] && [ -z "$ROMMAPS" ]; then
   while IFS='|' read -r OUTW DIR W TITLE NF SEC; do
     [ -n "$OUTW" ] || continue
     [ -f "$DATA/megawads/$DIR/$W" ] || { echo "    (no data/megawads/$DIR/$W: $OUTW left out)"; continue; }
@@ -271,6 +278,7 @@ first_of() { for f in "$@"; do [ -f "$f" ] && { echo "$f"; return; }; done; }
 for G in sigil sigil2; do
   # SIGIL and SIGIL II are on their own disc (MUSIC=sigil, with their own CD audio); the DOOM
   # disc leaves them off (WITHSIGIL=1 puts them back, with the streamed SPCM music)
+  [ -n "$ADDED_WADS" ] || continue
   [ "$MUSIC" = sigil ] || [ -n "${WITHSIGIL:-}" ] || continue
   if [ $G = sigil ]; then PW=sigil.wad; PIC=sigil; OUTW=SIGIL.WAD; CDT=1
   else                    PW=sigil2.wad; PIC=Sigil2; OUTW=SIGIL_II.WAD; CDT=12; fi
@@ -305,6 +313,15 @@ if [ "$MUSIC" != sigil ] && { [ -f "$DISC/SIGIL.WAD" ] || [ -f "$DISC/SIGIL_II.W
   else
     echo "    no data/sigil_cdda/Track02-23.wav: SIGIL plays no music (tools/make_sigil_cdda.sh makes them)"
   fi
+fi
+# without ADDED_WADS: Fusion's own WADs and nothing else, unchanged
+if [ -z "$ADDED_WADS" ]; then
+  for f in "$DISC"/*.WAD; do
+    b="$(basename "$f")"
+    case "$b" in DOOM.WAD|DOOM_II.WAD|RESURRECTION.WAD|TNT_MINI.WAD|SOUNDS.WAD|MAPDEV.WAD) ;; *) echo "*** $b is not one of Fusion's own WADs - stopping"; exit 1;; esac
+    cmp -s "$f" "$DATA/fusion/$b" || { echo "*** $b is not Fusion's file - stopping"; exit 1; }
+  done
+  echo "    the games: $(cd "$DISC" && ls *.WAD | grep -v SOUNDS | tr '\n' ' ')- Fusion's own files, unchanged"
 fi
 IWAD="$DATA/doom32xf.wad"
 # PAIN=1: the Pain Elemental's sprites into the IWAD, its sounds and its places on the disc (tools/make_pain.py)
