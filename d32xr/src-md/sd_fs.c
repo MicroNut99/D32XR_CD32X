@@ -97,8 +97,8 @@ static int ram_tomem(uint32_t dest, uint32_t max) SD_ATTR;
 static int ram_go(uint32_t dest, uint32_t size) SD_ATTR;
 static int ram_song(uint32_t n) SD_ATTR;
 static void ram_songrd(volatile uint16_t *d, uint32_t ofs, uint16_t n) SD_ATTR;
-static void ram_roqwin(uint16_t bank) SD_ATTR;
 #endif
+static void ram_roqwin(uint16_t bank) SD_ATTR;
 
 static void put16(uint16_t v) { ED_DATA = (uint8_t)(v >> 8); ED_DATA = (uint8_t)v; }
 static void put32(uint32_t v) { put16((uint16_t)(v >> 16)); put16((uint16_t)v); }
@@ -294,6 +294,25 @@ static int ram_savput(void)
     return r;
 }
 
+/* X7 V6 (23 Dec 2026): the FMV intro, in one piece in banks 8 and 9 (the cache's first two, empty again after it) */
+static int g_put(uint32_t lba, uint16_t bank, uint32_t off) SD_ATTR;
+static int g_put(uint32_t lba, uint16_t bank, uint32_t off)
+{
+    uint16_t sr;
+    int r;
+    RV_ON(sr);
+    r = st_seek(lba, 0);
+    if (!r) {
+        X_CTRL1(bank);
+        X_CTRL0(0xE000);
+        r = st_words((uint16_t *)(uintptr_t)(0x080000UL + off), 256);
+        X_CTRL0(0xC000);
+        X_CTRL1(1);
+    }
+    RV_OFF(sr);
+    return r;
+}
+
 /* (the PRO's client has these in work RAM; here they run from the cart) */
 static int x7_probe(int32_t *size)
 {
@@ -353,6 +372,28 @@ static int x7_block(uint8_t *d, uint16_t n)
     }
     if (!r) xf_pos += n;
     return r;
+}
+
+/* the open file (at most 1 MB) into banks 8 and 9 in one piece: 0 = there */
+static int x7_tomem(void)
+{
+    uint32_t k, n = (xn_size + 511) >> 9;
+    if (n > 2048)
+        return -1;
+    for (k = 0; k < n; k++) {
+        uint32_t l = x_map(k);
+        uint16_t b = (uint16_t)(X_CBANK + (k >> 10));
+        uint32_t o = (k & 1023) << 9;
+        if (!l)
+            return -1;
+        if (g_put(l, b, o)) {
+            g_close();
+            if (x_init() || g_put(l, b, o))
+                return -1;
+        }
+    }
+    g_close();
+    return 0;
 }
 #define ram_probe  x7_probe
 #define ram_finfo  x7_finfo
@@ -537,6 +578,8 @@ static void ram_songrd(volatile uint16_t *d, uint32_t ofs, uint16_t n)
     RV_OFF(sr);
 }
 
+#endif /* CARTX */
+
 /* the cart's 0x200000-0x2FFFFF: 8 = the video (the song's place), 4 = the IWAD */
 static void ram_roqwin(uint16_t bank)
 {
@@ -547,7 +590,6 @@ static void ram_roqwin(uint16_t bank)
     RV_OFF(sr);
 }
 
-#endif /* CARTX */
 
 /* ---- from the cart (RV = 0) ---- */
 
@@ -643,27 +685,6 @@ void sd_songrd(void *d, uint32_t ofs, uint16_t n)
         sd_unpark();
 }
 
-/* scd_roq.c: the file opened last (the video: sd_path is still its own) into the cart and into view: 0 = there */
-int sd_roq(void)
-{
-    int r;
-    sd_count--;                         /* (not kept among the open files) */
-    sd_park();
-    r = ram_tomem(SONG_FCI, 0x100000UL);
-    sd_open_now = -1;
-    if (!r)
-        ram_roqwin(SONG_BANK);
-    sd_unpark();
-    return r;
-}
-
-void sd_roq_end(void)
-{
-    sd_park();
-    ram_roqwin(4);
-    sd_unpark();
-}
-
 static char sd_bank1[] = "SFXPK.BIN";
 static char sd_bank2[] = "SFXBR.BIN";
 uint16_t sd_sfxpack(uint32_t n)
@@ -680,6 +701,37 @@ uint16_t sd_sfxpack(uint32_t n)
 }
 
 #endif
+
+/* scd_roq.c: the file opened last (the video: sd_path is still its own) into the cart and into view: 0 = there */
+int sd_roq(void)
+{
+    int r;
+    sd_count--;                         /* (not kept among the open files) */
+    sd_park();
+#ifdef CARTX
+    r = ram_select(1, 0);
+    if (!r)
+        r = x7_tomem();
+#else
+    r = ram_tomem(0x400000UL, 0x100000UL);
+#endif
+    sd_open_now = -1;
+    if (!r)
+        ram_roqwin(8);
+    sd_unpark();
+    return r;
+}
+
+void sd_roq_end(void)
+{
+    sd_park();
+    ram_roqwin(4);
+#ifdef CARTX
+    g_cclear(X_CBANK);                  /* the cache's again, with nothing in them */
+    g_cclear(X_CBANK + 1);
+#endif
+    sd_unpark();
+}
 
 /* once: is there an MCU, and the folder's DIR.BIN?  sd_ok = 2 if so */
 uint16_t sd_probe(void)
@@ -734,17 +786,18 @@ int32_t sd_open(const char *name)
         return -1;
     /* SOUNDS.WAD is read too (21 Dec 2026, the owner: the Sega CD for its audio): with a Sega CD attached the game loads
        Fusion's effects into its PCM chip, as the 32X+CD build does */
-    /* the FMV (VIDEO/IDLOGO.ROQ): the PRO has it as IDLOGO.ROQ beside the WADs (V12, sd_roq); not on the X series yet */
+    /* the FMV (VIDEO/IDLOGO.ROQ): the PRO has it as IDLOGO.ROQ beside the WADs (V12, sd_roq), the X series too
+       (X7 V6) when the cart has the memory for it past the game's 4 MB */
     for (j = 0; name[j]; j++)
         ;
     if (j >= 4 && name[j - 4] == '.' && (name[j - 3] | 32) == 'r' && (name[j - 2] | 32) == 'o' && (name[j - 1] | 32) == 'q') {
 #ifdef CARTX
-        return -1;
-#else
+        if (x_cbanks < 2)
+            return -1;
+#endif
         while (j && name[j - 1] != '/')
             j--;
         name += j;
-#endif
     }
     if (!sd_make_path(name))
         return -1;

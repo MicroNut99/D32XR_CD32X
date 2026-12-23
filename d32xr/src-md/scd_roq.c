@@ -46,19 +46,9 @@ extern void *dma_to_32x(void *, const void *, size_t, int);
 extern int scd_stream_cd(int lba, int length);
 extern void scd_stream_cmd(char cmd);
 
-#ifdef CARTX
-/* CARTX (the X series): the video streams from a disc through the Sub-CPU, which never answers with none in the drive.
-   Until it can come from the SD card: the end of the file at once */
-void scd_play_roq(volatile short *commreg, int gfh_offset, int gfh_length)
-{
-    (void)gfh_offset; (void)gfh_length;
-    while (*commreg && !(*commreg & 16))
-        if (*commreg & 1)
-            *commreg = (short)((*commreg | 12) & ~1);
-}
-#elif defined(CARTSD)
-/* CARTSD, the PRO (V12, 23 Dec 2026, the owner: "the FMV intro"): sd_roq has the MCU copy the whole file into the first
-   PSRAM's free half and shows it at the cart's 0x200000 for as long as the video plays (the SH2s read none of the IWAD
+#if defined(CARTSD)
+/* CARTSD (V12, 23 Dec 2026, the owner: "the FMV intro"; the X series from X7 V6): sd_roq has the whole file copied into the
+   cart's memory past the game (the PRO's MCU, or the 68000 from the X series' SPI port) and shows it at the cart's 0x200000 for as long as the video plays (the SH2s read none of the IWAD
    then), so the 68000 sees it in one piece at 0x900000, bank 2.  No Sega CD, no disc */
 #define ROQ_AT ((const uint8_t *)0x900000)
 #define CARTBANK (*(volatile uint16_t *)0xA15104)

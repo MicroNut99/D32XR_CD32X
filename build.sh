@@ -475,6 +475,7 @@ if [ -n "${CARTX:-}" ]; then
   cp "$HERE/build/$NAME.32x" "$XD/DOOM32X_SDFX/"    # (the owner, 23 Dec 2026: the .32x ships in the folder)
   python3 "$HERE/tools/make_sd_dir.py" "$DISC" "$XD/DOOM32X_SDFX"
   python3 "$HERE/tools/make_x7sav.py" "$XD/DOOM32X_SDFX/DOOM32X.SAV"
+  [ -f "$DISC/VIDEO/IDLOGO.ROQ" ] && cp "$DISC/VIDEO/IDLOGO.ROQ" "$XD/DOOM32X_SDFX/IDLOGO.ROQ"    # the FMV intro (X7 V6)
   echo "==> the SD card (Mega EverDrive X7): discs/$NAME/DOOM32X_SDFX/ to the card's root (the game, $NAME.32x, is in it)"
   exit 0
 fi
