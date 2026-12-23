@@ -53,9 +53,6 @@ if [ -n "${CARTSD:-}" ]; then
   # FXDIAG="PROBEONLY NOROOM NOSTATUS" (any of them): the FPGA sound path in parts, for a console that locks (V5)
   for f in ${FXDIAG:-}; do sed -i "1i #define FXDIAG_$f 1" "$B/marssound.c"; done
   echo > "$B/src-md/megasd.c"     # (no MD+ beside the SD card: its code's work RAM for the FM music, vgm.c)
-  # the 68000 program's data packed (V13, tools/kos_data.py): room for Fusion's IWAD unchanged
-  sed -i "s|^\t\$(OBJC) -O binary \$< \$(TARGET).bin|&\n\tpython3 $HERE/tools/kos_data.py \$< \$(TARGET).bin \$(OBJC)|" "$B/src-md/Makefile"
-  sed -i "s|^\tmake -C cd$|&\n\tpython3 $HERE/tools/kos_data.py --file cd/cd.bin|" "$B/src-md/Makefile"
   # CARTX=1 (build.sh CARTX=1): the Mega EverDrive X7 - the same files on its SD card, read by the game itself (x7_sd.h
   # in place of the MCU's client), the X7 probe's header (crt0.s), DOOM32X.SAV
   if [ -n "${CARTX:-}" ]; then
@@ -68,6 +65,15 @@ if [ -n "${CARTSD:-}" ]; then
   printf '%s\n' 'o_main.o gs_main.o marssave.o in_main.o f_main.o m_main.o i_main.o p_setup.o: CCFLAGS += -fno-unroll-loops' >> "$B/Makefile"
   # CARTSD_DIAG=1: the Genesis backdrop colour at each step (sd_fs.c sd_probe, main.c) - for a console that stops
   [ -n "${CARTSD_DIAG:-}" ] && sed -i '1i #define CARTSD_DIAG 1' "$B/src-md/sd_fs.c" "$B/src-md/main.c"
+fi
+# PACK68K: the 68000 program's data and the Sub-CPU's program packed in the ROM (V13, tools/kos_data.py), in the versions
+# whose own code leaves no room for Fusion's IWAD unchanged: the SD card's, the X series', the EverDrive discs'
+if [ -n "${CARTSD:-}${CARTCD_EDX:-}" ] || [[ " $* " == *" CD32X_ED=1 "* ]]; then
+  # the 68000 program's data packed (V13, tools/kos_data.py): room for Fusion's IWAD unchanged
+  sed -i "s|^\t\$(OBJC) -O binary \$< \$(TARGET).bin|&\n\tpython3 $HERE/tools/kos_data.py \$< \$(TARGET).bin \$(OBJC)|" "$B/src-md/Makefile"
+  sed -i "s|^\tmake -C cd$|&\n\tpython3 $HERE/tools/kos_data.py --file cd/cd.bin|" "$B/src-md/Makefile"
+  sed -i '1i #define PACK68K 1' "$B/src-md/scd.c"
+  sed -i '1i .equ PACK68K, 1' "$B/src-md/crt0.s"
 fi
 # CARTCD_EDX=1 (build.sh CARTCD=1 PLUTEX=1 EDX=1): that cartridge for the Mega EverDrive X3 / X5 / X7 instead -
 # its save in the upper 256 KB of bank 31 (their battery SRAM), CTRL0's X bit (32X mode) in every write to it

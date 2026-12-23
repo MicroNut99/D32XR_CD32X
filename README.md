@@ -143,16 +143,17 @@ into the cart again.
 
 | Version | Runs on | Command after the `cd` | Makes |
 |---|---|---|---|
-| 1. DOOM disc | 8 / 16 MB RAM cart (disc boot) | `DISC_NAME=D32XR_CD32X_IDKFA ./build.sh 2>&1 \| tee build_log.txt` | `discs/D32XR_CD32X_IDKFA/` |
-| 1b. DOOM disc, 4 MB | 4 / 8 / 16 MB RAM cart (disc boot) | `CART4=1 BRAMSAVE=1 PAIN=1 DISC_NAME=D32XR_CD32X_IDKFA_4MB_V3 ./build.sh 2>&1 \| tee build_log.txt` | `discs/D32XR_CD32X_IDKFA_4MB_V3/` (the save in the Sega CD's backup RAM; the Pain Elemental) |
-| 2. SIGIL disc | 4 / 8 / 16 MB RAM cart (disc boot) | the long command in section 2 (`... DISC_NAME=D32XR_CD32X_SIGIL ./build.sh`) | `discs/D32XR_CD32X_SIGIL/` |
-| 4. DOOM for the EverDrive | Mega EverDrive PRO (cartridge boot) | `CART=ED EDCD=1 NOPRELOAD=1 LOADER_CHECK=1 EDCD_VER=4 PAIN=1 ./build.sh 2>&1 \| tee build_log.txt` | `discs/D32XR_CD32X_R2_EDCD_DOOM_NP_V4_PAIN/` + `cd32x/subcpu/EDCD_DOOM_NP_V4_PAIN.32X` (the Pain Elemental) |
-| 4b. DOOM for the EverDrive, 16 MB (preload) | Mega EverDrive PRO (cartridge boot) | `CART=ED EDCD=1 LOADER_CHECK=1 EDCD_VER=4 PAIN=1 ./build.sh 2>&1 \| tee build_log.txt` | `discs/D32XR_CD32X_R2_EDCD_DOOM_V4_PAIN/` + `cd32x/subcpu/EDCD_DOOM_V4_PAIN.32X` (the Pain Elemental; SOUNDS, DOOM, DOOM II, RESURRECTION copied into the EverDrive's memory) |
-| 5. DOOM 32X+CD (cartridge + disc) | a flash cart with the 32X game (Mega EverDrive X3 / X5 / X7 / PRO) + the disc in the Sega CD | `CARTCD=1 PAIN=1 DISC_NAME=DOOM32XCD_V1 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32XCD_V1/`: `DOOM32XCD_V1.32x` (the cartridge ROM, for the SD card) + `DOOM32XCD_V1.cue` / `.bin` |
+| 1. DOOM disc | 8 / 16 MB RAM cart (disc boot) | `DISC_NAME=D32XR_CD32X_IDKFA_V2 ./build.sh 2>&1 \| tee build_log.txt` | `discs/D32XR_CD32X_IDKFA_V2/` |
+| 1b. DOOM disc, 4 MB | 4 / 8 / 16 MB RAM cart (disc boot) | `CART4=1 BRAMSAVE=1 DISC_NAME=D32XR_CD32X_IDKFA_4MB_V6 ./build.sh 2>&1 \| tee build_log.txt` | `discs/D32XR_CD32X_IDKFA_4MB_V6/` (the save in the Sega CD's backup RAM; **13 of Fusion's walls are 16 colours here**, to end below the cart's save area) |
+| 2. SIGIL disc (**not a release**: converted maps, needs `ADDED_WADS=1`) | 4 / 8 / 16 MB RAM cart (disc boot) | the long command in section 2 (`... DISC_NAME=D32XR_CD32X_SIGIL ./build.sh`) | `discs/D32XR_CD32X_SIGIL/` |
+| 4. DOOM for the EverDrive | Mega EverDrive PRO (cartridge boot) | `CART=ED EDCD=1 NOPRELOAD=1 LOADER_CHECK=1 EDCD_VER=7 ./build.sh 2>&1 \| tee build_log.txt` | `discs/D32XR_CD32X_R2_EDCD_DOOM_NP_V7/` + `cd32x/subcpu/EDCD_DOOM_NP_V7.32X` |
+| 4b. DOOM for the EverDrive, 16 MB (preload) | Mega EverDrive PRO (cartridge boot) | `CART=ED EDCD=1 LOADER_CHECK=1 EDCD_VER=7 ./build.sh 2>&1 \| tee build_log.txt` | `discs/D32XR_CD32X_R2_EDCD_DOOM_V7/` + `cd32x/subcpu/EDCD_DOOM_V7.32X` (SOUNDS, DOOM, DOOM II, RESURRECTION copied into the EverDrive's memory) |
+| 5. DOOM 32X+CD (cartridge + disc) | a flash cart with the 32X game + the disc in the Sega CD | `CARTCD=1 DISC_NAME=DOOM32XCD_V4 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32XCD_V4/`: `DOOM32XCD_V4.32x` (the cartridge ROM, for the SD card) + `DOOM32XCD_V4.cue` / `.bin` |
+| 5x. DOOM 32X+CD for the X series | Mega EverDrive X3 / X5 / X7 + the disc in the Sega CD | `CARTCD=1 EDX=1 BRAMSAVE=1 DISC_NAME=DOOM32XCD_X_V8 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32XCD_X_V8/` (the save in the Sega CD's backup RAM) |
 | 6. DOOM from the SD card | Mega EverDrive PRO + 32X (+ a Sega CD for the CD audio and effects) | `CARTSD=1 DISC_NAME=DOOM32XSD_V13 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32XSD_V13/`: `DOOM32XSD_V13.32x` + `DOOM32XSD/` (the WADs, SOUNDS.WAD) - section "CARTSD" |
-| **7. DOOM from the SD card, Mega EverDrive X7** | Mega EverDrive X7 (X5: not tried) + 32X + a Sega CD (no disc needed) | `CARTX=1 PAIN=1 PLUTEX=1 DISC_NAME=DOOM32X_X7_V2 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32X_X7_V2/`: `DOOM32X_X7_V2.32x` + `DOOM32XSD/` (the PRO's folder and `DOOM32X.SAV`) - section "CARTX" |
+| **7. DOOM from the SD card, Mega EverDrive X7** | Mega EverDrive X7 (X5: not tried) + 32X + a Sega CD (no disc needed) | `CARTX=1 DISC_NAME=DOOM32X_X7_V3 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32X_X7_V3/`: `DOOM32X_X7_V3.32x` + `DOOM32XSD/` (the PRO's folder and `DOOM32X.SAV`) - section "CARTX" |
 
-**With Plutonia's own walls, floors and skies** (`PLUTEX=1`, section "Plutonia's own walls, floors and
+**Not releases - Plutonia, with `ADDED_WADS=1` added to each command.** With its own walls, floors and skies (`PLUTEX=1`, section "Plutonia's own walls, floors and
 skies"; the same versions with `PLUTEX=1` added and a new name):
 
 | Version | Runs on | Command after the `cd` | Makes |
@@ -292,10 +293,10 @@ disc as a cartridge boot):
 
 ```
 cd /mnt/s/KoboPort/sega-toolchain-12.1/sega/D32XR_CD32X
-CART=ED EDCD=1 NOPRELOAD=1 LOADER_CHECK=1 EDCD_VER=4 PAIN=1 ./build.sh 2>&1 | tee build_log.txt
+CART=ED EDCD=1 NOPRELOAD=1 LOADER_CHECK=1 EDCD_VER=7 ./build.sh 2>&1 | tee build_log.txt
 ```
 
-- Makes the disc `discs/D32XR_CD32X_R2_EDCD_DOOM_NP_V4_PAIN/` and the launcher
+- Makes the disc `discs/D32XR_CD32X_R2_EDCD_DOOM_NP_V7/` and the launcher
   `cd32x/subcpu/EDCD_DOOM_NP_V4_PAIN.32X`. Burn the disc; copy the launcher to the EverDrive's SD card and
   start it from the EverDrive's menu with the disc in the Sega CD (not "Run Mega-CD"). The disc is
   EverDrive-only (its ROM is built for the cartridge boot's map).
@@ -314,8 +315,8 @@ CART=ED EDCD=1 NOPRELOAD=1 LOADER_CHECK=1 EDCD_VER=4 PAIN=1 ./build.sh 2>&1 | te
   walls are in 16 colours to make room. `_PAIN` on both names. Without it: the V3 build
   (`EDCD_VER=3`, no `PAIN=1`).
 - **4b, the EverDrive's 16 MB** (28 Oct 2026): the same command without `NOPRELOAD=1`
-  (`CART=ED EDCD=1 LOADER_CHECK=1 EDCD_VER=4 PAIN=1 ./build.sh`): the disc
-  `discs/D32XR_CD32X_R2_EDCD_DOOM_V4_PAIN/` and the launcher `EDCD_DOOM_V4_PAIN.32X` (no `_NP`, so it
+  (`CART=ED EDCD=1 LOADER_CHECK=1 EDCD_VER=7 ./build.sh`): the disc
+  `discs/D32XR_CD32X_R2_EDCD_DOOM_V7/` and the launcher `EDCD_DOOM_V4_PAIN.32X` (no `_NP`, so it
   never overwrites 4's). The loader also copies SOUNDS, DOOM, DOOM II and RESURRECTION into the
   EverDrive's PSRAM (pages 2-6, 10.1 MB) and the game reads them from there instead of the CD (TNT MINI
   and PLUTONIA still from the CD). The EverDrive's menu wipes its PSRAM, so all of it is copied again at

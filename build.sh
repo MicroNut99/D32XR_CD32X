@@ -162,7 +162,8 @@ fi
 # 256 KB of bank 31, the rest of banks 30-31 their OS's - the reverse of the PRO, so the PRO cartridge must not
 # run on them; CTRL0's X bit, 32X mode, set in every write) - CARTCD_EDX. The names get _X.
 if [ -n "${EDX:-}" ]; then
-  { [ -z "${CARTCD:-}" ] || { [ -z "${PLUTEX:-}" ] && [ -z "${CARTX:-}" ]; }; } && { echo "*** EDX=1 is for CARTCD=1 PLUTEX=1 (or CARTX=1) - stopping"; exit 1; }
+  [ -z "${CARTCD:-}" ] && { echo "*** EDX=1 is for CARTCD=1 (or CARTX=1) - stopping"; exit 1; }
+  export CARTCD_ED=1
   export CARTCD_EDX=1
   ED_TAG="${ED_TAG}_X"
 fi

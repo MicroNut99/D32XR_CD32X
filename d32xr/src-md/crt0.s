@@ -201,9 +201,9 @@ _start:
         dbra    d1,1b
 
 | Copy initialized variables from ROM to Work RAM
-.ifdef CARTSD
+.ifdef PACK68K
 | (V13: packed in the ROM, tools/kos_data.py)
-        lea     0x00FFFFE0,sp
+        lea     0x00FFFD00,sp
         move.l  a1,-(sp)                /* the start of Work RAM */
         pea     __text_end
         jsr     Kos_Decomp
