@@ -973,7 +973,16 @@ void O_Drawer (void)
 			print(menuitem[mi_music].x + 85, menuitem[mi_music].y, "fm");
 			break;
 		case mustype_cd:
+#ifdef CARTSD
+			{	/* the CD track the game asked for, or FM where the disc has none of this game's songs */
+				extern int cda_now;
+				char b[12];
+				D_snprintf(b, sizeof(b), cda_now ? "cda %d" : "cda fm", cda_now);
+				print(menuitem[mi_music].x + 85, menuitem[mi_music].y, b);
+			}
+#else
 			print(menuitem[mi_music].x + 85, menuitem[mi_music].y, "cda");
+#endif
 			break;
 		case mustype_spcm:
 			print(menuitem[mi_music].x + 85, menuitem[mi_music].y, "spcm");

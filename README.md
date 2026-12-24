@@ -152,7 +152,7 @@ into the cart again.
 | 5x. DOOM 32X+CD for the X series | Mega EverDrive X3 / X5 / X7 + the disc in the Sega CD | `CARTCD=1 EDX=1 BRAMSAVE=1 DISC_NAME=DOOM32XCD_X_V9 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32XCD_X_V9/` (the save in the Sega CD's backup RAM) |
 | 5m. DOOM 32X+CD, MiSTer test | retrorepair's Mega Drive + Mega CD + 32X core for the MiSTer (not run on one yet) | `CARTCD=1 MISTER=1 DISC_NAME=DOOM32XCD_MISTER_TEST1 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32XCD_MISTER_TEST1/`: version 5 with diagnostics (`d32xr/mister_diag.h`): the cartridge summed at the start and before the texture list is read, the save RAM switched off when it is wrong, and a screen to photograph for that, a crash, an error or 45 s of nothing. For the MiSTer the `.32x` goes beside the `.cue` as `cart.rom`, with a US BIOS as `cd_bios.rom` |
 | 6. DOOM from the SD card | Mega EverDrive PRO + 32X (+ a Sega CD for the CD audio and effects) | `CARTSD=1 DISC_NAME=DOOM32X_SDFX_V15 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32X_SDFX_V15/`: `DOOM32X_SDFX_V15.32x` + `DOOM32X_SDFX/` (the WADs, SOUNDS.WAD) - section "CARTSD" |
-| **7. DOOM from the SD card, Mega EverDrive X7** | Mega EverDrive X7 (X5: not tried) + 32X + a Sega CD (no disc needed) | `CARTX=1 DISC_NAME=DOOM32X_SDFX_X7_V6 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32X_SDFX_X7_V6/`: `DOOM32X_SDFX_X7_V6.32x` + `DOOM32X_SDFX/` (the PRO's folder and `DOOM32X.SAV`) - section "CARTX" |
+| **7. DOOM from the SD card, Mega EverDrive X7** | Mega EverDrive X7 (X5: not tried) + 32X + a Sega CD (no disc needed) | `CARTX=1 DISC_NAME=DOOM32X_SDFX_X7_V7 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32X_SDFX_X7_V7/`: `DOOM32X_SDFX_X7_V7.32x` + `DOOM32X_SDFX/` (the PRO's folder and `DOOM32X.SAV`) - section "CARTX" |
 
 **Not releases - Plutonia, with `ADDED_WADS=1` added to each command.** With its own walls, floors and skies (`PLUTEX=1`, section "Plutonia's own walls, floors and
 skies"; the same versions with `PLUTEX=1` added and a new name):
@@ -685,7 +685,10 @@ to. V11 with a Sega CD and an empty tray asked its Sub-CPU for the effects from 
 - **CD tracks** (23 Dec 2026): a game's song n is CD track n + 1. The IDKFA disc has DOOM's 24 songs in that order (each track
   compared with the FM songs' notes; heard in ares with a disc of test tones: E1M1 = 2, E1M2 = 3), but track 25 is E1M9's song
   again where DOOM asks for its ending (it is track 26). It has no DOOM II or TNT MINI songs: Fusion's DOOM II expects its own from
-  track 26 on, so the number wraps round and DOOM's songs play (MAP01 = track 16); TNT MINI plays DOOM's from track 2.
+  track 26 on, so the number wraps round and DOOM's songs play (MAP01 = track 16); TNT MINI plays DOOM's from track 2. From X7 V7
+  (and the PRO's next version) those two play their own FM music with that disc (known by its 26 tracks) or its `MUSnn.BIN`, DOOM's
+  ending song is track 26, and the Audio options show the track asked for (`cda 12`, `cda fm`). In ares: E1M1 to E2M1 with their
+  score screens and the title's demos on the right tracks; DOOM II and TNT MINI on FM.
 - PLUTONIA.WAD has its own FM songs now. MegaSD's code is left out (its work RAM holds `song_buf`); 818 bytes of the 68000's
   stack were never used in play. `tools/rvlint.py` checks the PRO's build too.
 

@@ -90,6 +90,7 @@ static int fx_kit = 0;
 /* kit 2: the effects; kit 3 (22 Dec 2026): and the music voice (the SD card's MUSnn.BIN, sd_fs.c sd_music) */
 static int fx_probe(void) { fx_kit = FX_CART(0x3FFE00) == 0x5346 ? FX_CART(0x3FFE02) : 0; return fx_kit >= 2 && fx_kit < 16; }
 static int fx_mus_track = 0;
+int cda_now = 0;        /* the CD track asked for last, for the Audio options (o_main.c); 0: FM, or none */
 /* CARTSD (22 Dec 2026, the owner: "could the FPGA and the SEGACD be separated and toggled in the options menu"): with a
    Sega CD attached, the Audio options' "Sega CD" row says what it plays - bit 0 the effects (its PCM chip, Fusion's
    own, instead of the FPGA's), bit 1 the music (the CD in its drive, instead of the SD card's files through the FPGA).
@@ -1153,6 +1154,15 @@ static void S_StartSong2(int musiclump, int looping, int cdtrack)
 	   plays the game's FM music instead of nothing */
 	if (mt == mustype_cd && (!S_CDAvailable() || mars_num_cd_tracks < 2 || (!mcd_avail && !fx_music)))
 		mt = mustype_fm;
+	/* X7 V7, PRO V16 (23 Dec 2026): the IDKFA disc (26 tracks; its MUSnn.BIN too) has DOOM's songs only, which RESURRECTION
+	   uses too. DOOM II and TNT MINI number songs of their own: the count wrapped round and DOOM's played (MAP01: E2M7's).
+	   With it they play their own FM music */
+	if (mt == mustype_cd && mars_num_cd_tracks == 26 && num_music > 0 && D_strncasecmp(vgm_tracks[0].name, "D_E1M1", 6))
+	{
+		if (fx_music) { fx_b(0xE0); fx_mus_track = 0; }
+		mt = mustype_fm;
+	}
+	if (mt != mustype_cd) cda_now = 0;
 #endif
 
 	if (mt == mustype_cd)
@@ -1168,6 +1178,11 @@ static void S_StartSong2(int musiclump, int looping, int cdtrack)
 			else
 				playtrack = 1 + (cdtrack - 1) % num_cd_tracks;
 			playtrack++; // track no 1 is the data track
+#ifdef CARTSD
+			if (mars_num_cd_tracks == 26 && playtrack == 25)
+				playtrack = 26;         /* D_BUNNY: that disc's 25 is E1M9's song a second time */
+			cda_now = playtrack;
+#endif
 		}
 
 		if (playtrack < 0)
