@@ -1089,6 +1089,9 @@ void Mars_SetSecDMA1Callback(void (*cb)(void))
 void pri_vbi_handler(void)
 {
 	mars_vblank_count++;
+#ifdef MISTER_DIAG
+	{ extern volatile int mt_wd; extern void mt_watch(void); if (mt_wd) mt_watch(); }
+#endif
 
 #ifdef CARTSD
 	/* CARTSD V8 (the console, V7: the intermission's picture in wrong colours until the next level): the palette is read

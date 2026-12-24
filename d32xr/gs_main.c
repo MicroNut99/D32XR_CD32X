@@ -60,6 +60,9 @@ static void GS_PathChange(const char *newpath, int newmode);
 
 void GS_Start(void)
 {
+#ifdef MISTER_DIAG
+    { extern void mt_setstep(int n); mt_setstep(0); }
+#endif
     int fl, fo;
 
     cd_pwad_name[0] = 0;
@@ -610,6 +613,9 @@ void GS_Drawer (void)
     else if (!gs_menu->mode)
         I_Print8(SMALL_STARTXLOW, 24, "Hold RIGHT + press B to open CD tray");
     I_Print8(SMALL_STARTXLOW, 25, "Press C to toggle file browser");
+#ifdef MISTER_DIAG
+    { extern volatile int mt_fixed; I_Print8(SMALL_STARTXLOW, 20, mt_fixed ? "MISTER TEST 1 - CARTRIDGE REPAIRED" : "MISTER TEST 1 - CARTRIDGE OK"); }
+#endif
 
     if (gs_menu->mode && 0)
     {

@@ -935,6 +935,15 @@ VINT		starttype = gt_single;
 VINT		startsave = -1;
 boolean 	startsplitscreen = 0;
 
+#ifdef MISTER_DIAG
+/* MISTER=1 (mister_diag.h): the start watched step by step, the cartridge summed */
+extern void mt_setstep(int n);
+extern void mt_check(int first);
+#define MT_STEP(n) mt_setstep(n)
+#else
+#define MT_STEP(n)
+#endif
+
 void D_DoomMain (void)
 {
 	byte	*mem;
@@ -948,6 +957,10 @@ void D_DoomMain (void)
 #endif
 
 start:
+#ifdef MISTER_DIAG
+	{ static VINT checked; if (!checked) { checked = 1; mt_setstep(1); mt_check(1); } }
+#endif
+	MT_STEP(2);
 	mem = I_ZoneBase (&size);
 
 	if (cd_pwad_name[0] != '\0') {
@@ -957,6 +970,7 @@ start:
 		gameaction = ga_nothing;
 	}
 
+	MT_STEP(3);
 D_printf ("C_Init\n");
 	C_Init ();		/* set up object list / etc	  */
 D_printf ("Z_Init\n");
@@ -965,10 +979,16 @@ D_printf ("W_Init\n");
 	W_Init ();
 D_printf ("I_Init\n");
 	I_Init (); 
+	MT_STEP(4);
 D_printf ("S_Init\n");
 	S_Init ();
+#ifdef MISTER_DIAG
+	mt_check(0);
+#endif
+	MT_STEP(5);
 D_printf ("R_Init\n");
 	R_Init (); 
+	MT_STEP(6);
 D_printf ("P_Init\n");
 	P_Init (); 
 D_printf("ST_Init\n");

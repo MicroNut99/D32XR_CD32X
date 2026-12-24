@@ -220,6 +220,10 @@ void I_Error (char *error, ...)
 	va_start(ap, error);
 	D_vsnprintf(errormessage, sizeof(errormessage), error, ap);
 	va_end(ap);
+#ifdef MISTER_DIAG
+	{ extern void mt_fatal(const char *what, const char *msg, volatile uint32_t *sp, uint32_t pr);
+	  mt_fatal("THE GAME STOPPED:", errormessage, NULL, 0); }
+#endif
 
 #ifdef CD32X
 	/* CD32X (27 Oct 2026): make the message readable wherever the error happens.  I_Error is reached
@@ -236,4 +240,8 @@ void I_Error (char *error, ...)
 
 	while (1)
 	;
-} 
+}
+
+#ifdef MISTER_DIAG
+#include "mister_diag.h"
+#endif

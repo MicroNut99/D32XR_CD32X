@@ -478,8 +478,25 @@ _bss_end:
 !-----------------------------------------------------------------------
 
 pri_err:
+.ifdef MISTER_DIAG
+        ! MISTER=1 (mister_diag.h): what crashed and where, on the screen
+        mov     r15,r4
+        mov     #0,r5
+        sts     pr,r6
+        mov.w   pri_err_sr,r0
+        ldc     r0,sr
+        mov.l   pri_err_fn,r0
+        jmp     @r0
+        nop
+pri_err_sr:
+        .word   0x00F0
+        .align  2
+pri_err_fn:
+        .long   _mt_crash
+.else
         rte
         nop
+.endif
 
 !-----------------------------------------------------------------------
 ! Primary IRQ handler
@@ -576,6 +593,10 @@ pri_v_irq:
         sts.l   mach,@-r15
         sts.l   macl,@-r15
 
+.ifdef MISTER_DIAG
+        mov.l   pvi_mt_vsp,r0
+        mov.l   r15,@r0
+.endif
         mov.l   pvbi_handler_ptr,r0
         jsr     @r0
         nop
@@ -597,6 +618,10 @@ pvi_mars_adapter:
         .long   0x20004000
 pvbi_handler_ptr:
         .long   _pri_vbi_handler
+.ifdef MISTER_DIAG
+pvi_mt_vsp:
+        .long   _mt_vsp
+.endif
 pvi_sh2_frtctl:
         .long   0xfffffe10
 
@@ -923,8 +948,25 @@ _sec_go:
 !-----------------------------------------------------------------------
 
 sec_err:
+.ifdef MISTER_DIAG
+        ! MISTER=1 (mister_diag.h): what crashed and where, on the screen
+        mov     r15,r4
+        mov     #1,r5
+        sts     pr,r6
+        mov.w   sec_err_sr,r0
+        ldc     r0,sr
+        mov.l   sec_err_fn,r0
+        jmp     @r0
+        nop
+sec_err_sr:
+        .word   0x00F0
+        .align  2
+sec_err_fn:
+        .long   _mt_crash
+.else
         rte
         nop
+.endif
 
 !-----------------------------------------------------------------------
 ! Secondary IRQ handler

@@ -68,7 +68,7 @@ if [ -n "${CARTSD:-}" ]; then
 fi
 # PACK68K: the 68000 program's data and the Sub-CPU's program packed in the ROM (V13, tools/kos_data.py), in the versions
 # whose own code leaves no room for Fusion's IWAD unchanged: the SD card's, the X series', the EverDrive discs'
-if [ -n "${CARTSD:-}${CARTCD_EDX:-}" ] || [[ " $* " == *" CD32X_ED=1 "* ]]; then
+if [ -n "${CARTSD:-}${CARTCD_EDX:-}${MISTER:-}" ] || [[ " $* " == *" CD32X_ED=1 "* ]]; then
   # the 68000 program's data packed (V13, tools/kos_data.py): room for Fusion's IWAD unchanged
   sed -i "s|^\t\$(OBJC) -O binary \$< \$(TARGET).bin|&\n\tpython3 $HERE/tools/kos_data.py \$< \$(TARGET).bin \$(OBJC)|" "$B/src-md/Makefile"
   sed -i "s|^\tmake -C cd$|&\n\tpython3 $HERE/tools/kos_data.py --file cd/cd.bin|" "$B/src-md/Makefile"
@@ -88,6 +88,18 @@ fi
 [ -n "${CARTCD:-}" ] && [ -n "${PLUTEX:-}" ] && sed -i '1i #define CD32X_AUX64 1' "$B/p_setup.c"
 # CARTCD (22 Dec 2026): the select menu's games closer together and DOOM first (gs_main.c), as the SD card build's
 [ -n "${CARTCD:-}" ] && sed -i '1i #define CARTCD 1' "$B/gs_main.c"
+# MISTER=1 (build.sh CARTCD=1 MISTER=1): the 32X+CD cartridge for the MiSTer's Mega Drive + Mega CD + 32X core, with
+# diagnostics (d32xr/mister_diag.h). MISTER_FAKE=sram|crash|hang: emulator testing only - a fault made on purpose
+if [ -n "${MISTER:-}" ]; then
+  sed -i '1i #define MISTER_DIAG 1' "$B/marsonly.c" "$B/d_main.c" "$B/gs_main.c" "$B/marshw.c"
+  sed -i '1i .equ MISTER_DIAG, 1' "$B/crt0.s"
+  case "${MISTER_FAKE:-}" in
+    sram) sed -i '1i #define MISTER_FAKE_SRAM 1' "$B/marsonly.c" ;;
+    crash) sed -i 's|^	MT_STEP(5);|&\n	__asm volatile("trapa #40");|' "$B/d_main.c" ;;
+    hang) sed -i 's|^	MT_STEP(5);|&\n	while (1) ;|' "$B/d_main.c" ;;
+    error) sed -i 's|^	MT_STEP(5);|&\n	I_Error("A TEST OF THE ERROR SCREEN %i", 42);|' "$B/d_main.c" ;;
+  esac
+fi
 # DRAWDIST=far: the farther draw distance (r_phase1.c)
 [ "${DRAWDIST:-}" = far ] && sed -i '1i #define CD32X_DRAWDIST_FAR 1' "$B/r_phase1.c"
 # PRELOAD_H: the 68000's table of the WADs kept in the 16 MB cart (tools/make_preload.py)
@@ -126,6 +138,7 @@ env $OPTS "$@" \
   || { grep -n -i -B2 -A2 " error\|undefined ref" build.log | head -40; echo "*** game build failed (build/d32xr/build.log)"; exit 1; }
 [ -n "${CARTSD:-}" ] && { python3 "$HERE/tools/rvlint.py" "$B/src-md/m68k.elf" || exit 1; }
 cp D32XR.32x "$OUT"
+[ -n "${MISTER:-}" ] && { python3 "$HERE/tools/mister_sums.py" "$OUT" || exit 1; }
 # CARTSD: the header's ROM end below fpga/doomsfx's window (romheaderfix wrote the file's size): the 32X's boot ROM reads
 # the cart up to it (PC 0x27C); the sum again over what it covers
 if [ -n "${CARTSD:-}" ] && [ -z "${CARTX:-}" ]; then
