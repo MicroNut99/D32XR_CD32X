@@ -106,7 +106,10 @@ static VINT fx_pack_loaded = 0;
 #define fx_music (fx_avail && fx_kit >= 3)
 static void fx_lr(int sep, int vol, int *l, int *r)
 {
-	int v = vol >> 1;                       /* 0-255 -> 0-127 */
+	/* V19 (the owner, on the console: crackling in busy scenes, gone with the CD volume down - "the SFX default output
+	   needs to go down with it"): 0-255 -> 0-63, half of what V18 sent. A voice at 127 and the music at 127 are each
+	   the core's full scale: six voices and a CD track mastered to the top ran into the mix's clamp */
+	int v = vol >> 2;
 	if (sep >= 255) { *l = *r = v; return; }
 	*l = (v * (2 * (256 - sep) > 256 ? 256 : 2 * (256 - sep))) >> 8;
 	*r = (v * (2 * sep > 256 ? 256 : 2 * sep)) >> 8;
@@ -120,7 +123,7 @@ static void fx_play(int src, int id, int sep, int vol, int freq)
 	if (p < 1) p = 1; if (p > 16383) p = 16383;
 	fx_pitch[v] = (uint16_t)p;
 	fx_lr(sep, vol, &l, &r);
-	fx_b(0x80 | v); fx_b(id); fx_b(l); fx_b(r); fx_b(p >> 7); fx_b(p & 127); fx_b(fx_muffle(vol)); fx_b(48);
+	fx_b(0x80 | v); fx_b(id); fx_b(l); fx_b(r); fx_b(p >> 7); fx_b(p & 127); fx_b(fx_muffle(vol)); fx_b(24);   /* (the echo's send halved with the voice: V19) */
 }
 static void fx_update(int src, int sep, int vol)
 {
@@ -128,7 +131,7 @@ static void fx_update(int src, int sep, int vol)
 	if (v < 0 || v >= SFXCHANNELS) return;
 	p = fx_pitch[v];
 	fx_lr(sep, vol, &l, &r);
-	fx_b(0x90 | v); fx_b(l); fx_b(r); fx_b(p >> 7); fx_b(p & 127); fx_b(fx_muffle(vol)); fx_b(48);
+	fx_b(0x90 | v); fx_b(l); fx_b(r); fx_b(p >> 7); fx_b(p & 127); fx_b(fx_muffle(vol)); fx_b(24);   /* (the echo's send halved with the voice: V19) */
 }
 #ifdef FXDIAG_NOSTATUS
 static int fx_status(void) { return 0; }
@@ -295,7 +298,8 @@ VINT 			musicvolume = 64;	/* range 0 - 64 */
 
 static VINT 	oldmusvol = -1;
 #ifdef CARTSD
-static int fx_musvol(void) { int v = musicvolume * 2; return v > 127 ? 127 : v < 0 ? 0 : v; }
+/* V19: the slider's top is half the core's scale (V18: all of it), as the voices */
+static int fx_musvol(void) { int v = musicvolume; return v > 64 ? 64 : v < 0 ? 0 : v; }
 #endif
 
 VINT			musictype = mustype_fm;
