@@ -68,7 +68,7 @@ SFXBANK.BIN found in /DOOM32XSD/ and copied by the MCU into the second PSRAM, ev
   slack positive, the tightest 0.142 ns).
 - **Kit 5**: MUSIC's flags bit 2 - **the stream**. The file is not in the PSRAM: the game feeds it, in order, into the
   cart's 512 KB SRAM chip (the MCU's address 0x1000000; krikzz's `map_ssf` uses rom0, rom1 and bram, not this chip) as
-  a ring. The core reads the ring a word a sample into a queue of 512 words in block RAM, and not while the MCU has the
+  a ring. The core reads the ring a word a sample into a queue of 128 words (registers: with 512 words meant for block RAM the first build did not fit), and not while the MCU has the
   chip (`map_doomsfx.sv`: the MCU's bus at that chip - krikzz's `mem_ctrl` gives it the chip then); the header and the
   samples come from the queue; an empty queue holds the last sample; at the file's end with loop the decoders start
   again and the samples go on with the ring's next word. Status word 8: the ring's word the core fetches next, / 4 -
