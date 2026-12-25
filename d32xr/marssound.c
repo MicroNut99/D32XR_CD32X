@@ -136,16 +136,17 @@ static int fx_status(void) { return 0; }
 static int fx_status(void) { return FX_CART(0x3FFE04); }
 #endif
 static void fx_alloff(void) { fx_b(0xC0); }
-/* V16 (fpga/doomsfx kit 5): the music streamed - a track of any length, stereo.  The 68000 has the MCU copy the file 32 KB
+/* V16 (fpga/doomsfx kit 5): the music streamed - a track of any length, stereo.  The 68000 has the MCU copy the file 16 KB
    at a time into the cart's SRAM ring (512 KB; src-md/sd_fs.c sd_stream_piece), the core plays it from there and tells
    where it is (status word 8: the ring's word / 4).  fx_stream_feed, once a tic, asks for the next piece when the ring
    has room: at once while less than 128 KB is ahead of the core, else every 8th tic. */
 #define fx_stream (fx_avail && fx_kit >= 5)
-static int fx_strm_on = 0;
+static int fx_strm_on = 0, fx_strm_loop = 0;
+static void S_PlayCDTrack(int playtrack, int looping);
 static unsigned fx_strm_fed = 0, fx_strm_used = 0, fx_strm_tic = 0;
 static uint16_t fx_strm_rp = 0;
 static void fx_musoff(void) { fx_b(0xE0); fx_mus_track = 0; fx_strm_on = 0; }
-static void fx_stream_feed(void)
+void fx_stream_feed(void)
 {
 	uint16_t rp;
 	unsigned ahead, n;
@@ -157,7 +158,16 @@ static void fx_stream_feed(void)
 	fx_strm_rp = rp;
 	ahead = fx_strm_fed - fx_strm_used;
 	fx_strm_tic++;
-	if (ahead > 0x80000 - 0xC000)              /* the ring is full (a piece is 32 KB; the core's queue is behind its place) */
+	if ((int)ahead < 0)
+	{
+		/* the core is past what the ring holds (the game stood still for longer than the ring lasts): it is playing
+		   what was there before.  The track from its start again */
+		int t = fx_mus_track, l = fx_strm_loop;
+		fx_musoff();
+		S_PlayCDTrack(t, l);
+		return;
+	}
+	if (ahead > 0x80000 - 0xC000)              /* the ring is full (a piece is 16 KB; the core's queue is behind its place) */
 		return;
 	if (ahead > 0x20000 && (fx_strm_tic & 7))
 		return;
@@ -1125,7 +1135,7 @@ static void S_PlayCDTrack(int playtrack, int looping)
 		if (fx_stream)
 		{
 			fx_strm_fed = *(volatile unsigned *)&MARS_SYS_COMM8;    /* the first piece is in the ring */
-			fx_strm_used = 0; fx_strm_rp = 0; fx_strm_tic = 0; fx_strm_on = 1;
+			fx_strm_used = 0; fx_strm_rp = 0; fx_strm_tic = 0; fx_strm_on = 1; fx_strm_loop = looping;
 			fx_b(0xD0); fx_b(fx_musvol()); fx_b((looping ? 1 : 0) | 4);
 			return;
 		}

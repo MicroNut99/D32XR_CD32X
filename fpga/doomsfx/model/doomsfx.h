@@ -65,12 +65,13 @@ enum { SFXS_MAGIC = 0, SFXS_KIT, SFXS_ACTIVE, SFXS_CMDS, SFXS_BAD, SFXS_TICKS, S
    the cart's SRAM chip (512 KB: the MCU's address 0x1000000, a chip krikzz's SSF mapper does not use) as a ring -
    the file's first bytes at the ring's start, on and round.  The core reads the ring a word at a time into a queue of
    SFX_MFIFO words, a word a sample at most and none while the MCU has the chip (its copy of the next piece: the queue
-   plays on meanwhile), takes the header's four words from the queue, then the samples.  Empty queue: the last sample
+   plays on meanwhile: 128 words are 11 ms of a stereo track, so a piece is 16 KB - about 4 ms of the MCU's copy), takes the header's four words from the queue, then the samples.  Empty queue: the last sample
    held.  At the file's end with loop: the decoders start again and the samples go on with the ring's next word - the
    game feeds the file's samples (from byte 8, the words they fill) again.  SFXS_RING tells the game where the core
    is: it may write up to just behind that. */
 #define SFX_RING_WORDS 0x40000
-#define SFX_MFIFO      512
+#define SFX_MFIFO      128      /* (in logic: the first build, with 512 words meant for block RAM, did not fit - the
+                                   owner's Quartus, 24 Dec 2026: 15,474 of 15,408 LEs, the memory bits unchanged) */
 
 typedef struct {
     uint8_t  on, look;           /* look: the bank entry still to read (PLAY) */

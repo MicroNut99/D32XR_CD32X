@@ -647,12 +647,12 @@ static void sd_mus_count(void)
 /* ---- fpga/doomsfx kit 5 (V16, 24 Dec 2026, the owner: stereo, nothing cut): the track STREAMED -------------------------
    The core plays the file as it comes through the cart's SRAM chip (512 KB at the MCU's 0x1000000: a ring; krikzz's SSF
    mapper does not use that chip, and the effects' bank in the PSRAM is not touched).  sd_music with bit 13 opens the
-   track and puts its first 32 KB at the ring's start; crt0.s stream_piece (the SH2 asks when the ring has room:
-   marssound.c fx_stream_feed) the next 32 KB after the last, round the ring; at the file's end with bit 12 (loop) its
+   track and puts its first 16 KB at the ring's start; crt0.s stream_piece (the SH2 asks when the ring has room:
+   marssound.c fx_stream_feed) the next 16 KB after the last, round the ring; at the file's end with bit 12 (loop) its
    samples again from byte 8.  Each piece: the SH2s parked, the MCU's file closed, the track opened, FPTR, the MCU's own
    copy (about 8 ms), closed.  A piece's size comes back in COMM8 (0: the track is over, or the card failed). */
 #define MS_RING   0x80000UL
-#define MS_PIECE  0x8000UL
+#define MS_PIECE  0x4000UL          /* 16 KB: about 4 ms of the MCU's copy - the core's queue holds 11 ms of a stereo track */
 static uint8_t  ms_on = 0, ms_loop = 0, ms_track = 0;
 static uint32_t ms_pos = 0, ms_w = 0, ms_end = 0;      /* the file's place, the ring's, the end of the file's samples */
 
@@ -736,8 +736,14 @@ static uint16_t sd_stream_open(uint32_t track, int loop)
         return 0;
     ms_end = 8 + (words << 1);
     ms_pos = 0; ms_w = 0; ms_loop = (uint8_t)loop; ms_track = (uint8_t)track; ms_on = 1;
-    *(volatile uint32_t *)0xA15128 = sd_stream_piece();        /* COMM8: the first piece's size */
-    return ms_on || ms_pos ? 0x4D55 : 0;
+    {   /* the first 256 KB (12 s of a stereo track) before it plays: a level's load right after the song's start, or a
+           slow tic, must not let the core run past what is in the ring.  COMM8: how much is there */
+        uint32_t got = 0, n;
+        while (got < 0x40000UL && (n = sd_stream_piece()) != 0)
+            got += n;
+        *(volatile uint32_t *)0xA15128 = got;
+        return got ? 0x4D55 : 0;
+    }
 }
 
 /* crt0.s start_cd: track n's file into the cart; 0x4D55 when it is there, else 0.  Bit 13: as a stream (bit 12: loop) */

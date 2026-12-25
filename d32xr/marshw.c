@@ -905,6 +905,12 @@ int Mars_ReadCDFile(int length)
 
 	CD32X_COUNT_READ();
 	while (MARS_SYS_COMM0) {}
+#ifdef CARTSD
+	{   /* V17: the music's stream is fed during a load too (marssound.c: a level's read takes seconds) */
+		extern void fx_stream_feed(void);
+		fx_stream_feed();
+	}
+#endif
 
 	do {
 		*fb++ = 0;

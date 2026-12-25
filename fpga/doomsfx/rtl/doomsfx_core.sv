@@ -154,9 +154,9 @@ module doomsfx_core(
     reg [2:0]  m_hc;
     reg [15:0] m_cw, m_magic, m_lenhi;
     reg [17:0] m_rp;
-    reg [15:0] mfifo [0:511];
-    reg [8:0]  mf_r, mf_w;
-    reg [9:0]  mf_n;
+    (* ramstyle = "logic" *) reg [15:0] mfifo [0:127];     // (registers: the chip's block RAM is the reverb line's and krikzz's)
+    reg [6:0]  mf_r, mf_w;
+    reg [7:0]  mf_n;
     reg [15:0] mf_q, mf_d;
     reg        mf_we;
     always @(posedge clk) begin
@@ -321,7 +321,7 @@ module doomsfx_core(
         // ---- the music (doomsfx.c music()), first in the sample: its output into accl / accr
         // ---- the stream's queue: a word of the ring a sample, not while the MCU has the chip
         S_PF:
-            if (m_sact && !bsy[1] && mf_n != 10'd512) begin
+            if (m_sact && !bsy[1] && mf_n != 8'd128) begin
                 s_addr <= m_rp; s_oe <= 1'b1; pcnt <= 0; pbad <= 0; st <= S_PF2;
             end else st <= S_MU;
         S_PF2: begin
