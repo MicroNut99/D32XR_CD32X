@@ -60,6 +60,21 @@ SFXBANK.BIN found in /DOOM32XSD/ and copied by the MCU into the second PSRAM, ev
 (120 / 1, 162 / 1) then right only (1 / 220), the rocket crossing from the left (152 / 37) to both, six at once the loudest
 (232 / 331). ("COPIED IN 16 MS" is not the copy's time: the SH2's vblank count stops while it waits with interrupts off.)
 
+## Kit 4 and kit 5 (24 Dec 2026): stereo music, and a track of any length
+
+- **Kit 4**: a stereo music file (its header's word 1 bit 0: a byte a frame, the left sample's nibble high, the right
+  one's low; a decoder a side), and MUSIC's flags bit 1: the file at the chip's start (cart 0x800000, 6 MB) for a game
+  with no effects bank (OpenLara32X_SDFX). Built by the owner's Quartus (kit 4: 5,809 LEs 38 %, 376,832 bits, every
+  slack positive, the tightest 0.142 ns).
+- **Kit 5**: MUSIC's flags bit 2 - **the stream**. The file is not in the PSRAM: the game feeds it, in order, into the
+  cart's 512 KB SRAM chip (the MCU's address 0x1000000; krikzz's `map_ssf` uses rom0, rom1 and bram, not this chip) as
+  a ring. The core reads the ring a word a sample into a queue of 512 words in block RAM, and not while the MCU has the
+  chip (`map_doomsfx.sv`: the MCU's bus at that chip - krikzz's `mem_ctrl` gives it the chip then); the header and the
+  samples come from the queue; an empty queue holds the last sample; at the file's end with loop the decoders start
+  again and the samples go on with the ring's next word. Status word 8: the ring's word the core fetches next, / 4 -
+  the game writes up to just behind it. The effects' bank is never touched by a piece's copy, so the voices play on.
+  `model/doomsfx.h` "the stream" is the definition. **Not built with Quartus yet, not on the console.**
+
 ## Kit 3 (22 Dec 2026): the music voice (the owner: "Go on SPCM")
 With no disc in a Sega CD (or no Sega CD), the CD audio tracks come from the SD card and the core plays them:
 - `tools/make_music.py <the disc's .cue> <folder>`: each AUDIO track as `MUSnn.BIN` (nn = the track's number on the disc):

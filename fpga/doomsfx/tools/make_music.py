@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""make_music.py <the disc's .cue> <out folder> - the music of fpga/doomsfx (kit 3): each CD audio track of the disc as
+"""make_music.py <the disc's .cue | a folder of TrackNN.wav> <out folder> - the music of fpga/doomsfx: each CD audio track of the disc as
 MUSnn.BIN (nn: the track's number on the disc, as the game asks for it) for the SD card's DOOM32X_SDFX folder.
 
-Mono (the mean of the two sides), 22,050 Hz (a 95-tap windowed-sinc low-pass at 10 kHz, then every other sample), IMA
-ADPCM (tools/ima_enc.c, compiled here with cc: the model's decoder inside the encoder); the header of
-model/doomsfx.h (SFX_MUSIC_MAGIC). Padded to 4 KB (the MCU's bulk copy). A track over 4 MB stops the build (the room
-beside the sound bank). The tracks are the owner's: the files go to the SD card, never into a repository."""
-import os, re, struct, subprocess, sys, tempfile
+Kit 5 (V16): STEREO, the whole track - the core plays the file as a stream, so there is no 4 MB limit any more.
+22,050 Hz (a 95-tap windowed-sinc low-pass at 10 kHz, then every other sample), IMA ADPCM (tools/ima_enc.c, compiled
+here with cc: the model's decoder inside the encoder), a decoder a side.  The header of model/doomsfx.h: 'MU', word 1
+= 1 (stereo), the count of frames; then a byte a frame - the left sample's nibble high, the right one's low.  Padded
+to 4 KB.  A track whose two sides are the same is written mono ('MU', 0: two samples a byte), as kit 3's files.
+These files need the kit 5 core (mega-pro.rbf): DOOM32X_SDFX up to V15 and its kit 3 core cannot play them.
+The tracks are the owner's: the files go to the SD card, never into a repository."""
+import os, re, struct, subprocess, sys, tempfile, wave
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-MAX = 4 * 1024 * 1024
 
 
 def tracks(cue):
@@ -30,25 +32,53 @@ def main():
     n = np.arange(-47, 48)
     h = np.sinc(2 * 10000 / 44100 * n) * np.hamming(95)
     h /= h.sum()
-    binf, tl = tracks(cue)
-    made = 0
-    with open(binf, 'rb') as f:
+    srcs = []                                   # (the track's number, a function that gives its samples: n x 2)
+    if os.path.isdir(cue):                      # a folder of TrackNN.wav (44,100 Hz, 16-bit, stereo), as a disc is built from
+        for fn in sorted(os.listdir(cue)):
+            m = re.match(r'Track(\d+)\.wav$', fn, re.I)
+            if not m:
+                continue
+            def rd(path=os.path.join(cue, fn)):
+                w = wave.open(path, 'rb')
+                if (w.getnchannels(), w.getframerate(), w.getsampwidth()) != (2, 44100, 2):
+                    sys.exit('make_music: %s is not 44,100 Hz 16-bit stereo' % path)
+                d = np.frombuffer(w.readframes(w.getnframes()), '<i2').astype(np.float64).reshape(-1, 2)
+                w.close()
+                return d
+            srcs.append((int(m.group(1)), rd))
+    else:
+        binf, tl = tracks(cue)
         for num, kind, st, en in tl:
             if kind != 'AUDIO':
                 continue
-            f.seek(st * 2352)
-            raw = np.frombuffer(f.read((en - st) * 2352), '<i2').astype(np.float64).reshape(-1, 2)
-            mono = raw.mean(axis=1)
-            y = np.convolve(mono, h, mode='same')[::2]
-            y = np.clip(np.round(y), -32768, 32767).astype('<i2')
-            nib = subprocess.run([enc], input=y.tobytes(), stdout=subprocess.PIPE, check=True).stdout
-            data = struct.pack('>HHI', 0x4D55, 0, len(y)) + nib
+            def rd(st=st, en=en):
+                with open(binf, 'rb') as f:
+                    f.seek(st * 2352)
+                    return np.frombuffer(f.read((en - st) * 2352), '<i2').astype(np.float64).reshape(-1, 2)
+            srcs.append((num, rd))
+    made = 0
+    if True:
+        for num, rd in srcs:
+            raw = rd()
+            sides = [raw[:, 0], raw[:, 1]]
+            if np.array_equal(sides[0], sides[1]):
+                sides = sides[:1]
+            nibs = []
+            for x in sides:
+                y = np.convolve(x, h, mode='same')[::2]
+                y = np.clip(np.round(y), -32768, 32767).astype('<i2')
+                b = np.frombuffer(subprocess.run([enc], input=y.tobytes(), stdout=subprocess.PIPE, check=True).stdout, np.uint8)
+                nibs.append(np.stack([b >> 4, b & 15], axis=1).reshape(-1)[:len(y)])
+            if len(sides) == 2:
+                body = ((nibs[0] << 4) | nibs[1]).astype(np.uint8).tobytes()
+            else:
+                m = np.concatenate([nibs[0], np.zeros(len(nibs[0]) & 1, np.uint8)])
+                body = ((m[0::2] << 4) | m[1::2]).astype(np.uint8).tobytes()
+            data = struct.pack('>HHI', 0x4D55, 1 if len(sides) == 2 else 0, len(y)) + body
             data += bytes(-len(data) % 4096)
-            if len(data) > MAX:
-                sys.exit('make_music: track %d is %d bytes, over the 4 MB beside the sound bank' % (num, len(data)))
             open(os.path.join(out, 'MUS%02d.BIN' % num), 'wb').write(data)
             made += 1
-            print('MUS%02d.BIN: %.1f s, %d bytes' % (num, len(y) / 22050, len(data)))
+            print('MUS%02d.BIN: %.1f s, %d bytes, %s' % (num, len(y) / 22050, len(data), 'stereo' if len(sides) == 2 else 'mono'))
     print('make_music: %d tracks' % made)
 
 

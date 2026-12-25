@@ -6,3 +6,10 @@
 
 21 Dec 2026 (the owner's SOUNDS.WAD, CARTSD V4's): 132,300 samples each run, **0 different** (55 commands, 6 bad bytes
 counted alike; burst: 208 commands); status words equal. Six bank lookups in one sample period fit (burst).
+
+24 Dec 2026, kit 4 and kit 5 (`tb_doomsfx <bank> <seconds> <wav|-> <burst|x> <MUSnn.BIN> [low|stream]`; `MUSMORE=1`: a music
+command at a third of the events; `STARVE=1`: the stream's feeder late for a second): **0 samples different** in each -
+a stereo file beside the bank (18 music starts in 5 s), a stereo file at the chip's start (`low`, 18 and 13 starts), a
+mono kit 3 file (13 starts), the stream (`stream`: the file fed into the SRAM ring 8 KB at a time with the chip busy for
+330 samples a piece - 387 pieces, 7 starts in 10 s; with `STARVE`: 195 pieces), bursts without music; status words equal,
+the ring's place (word 8) too.

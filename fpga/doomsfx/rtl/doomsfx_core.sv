@@ -3,6 +3,8 @@
 // The definition is model/doomsfx.c: every sample the same, word for word (sim/). Commands are console READS of
 // cart 0x3FFC00 + 2b (the byte b); 0x3FFE00 + 2k reads status word k (doomsfx.h).
 //
+// Kit 5: the music as a stream of any length through the cart's SRAM chip (doomsfx.h "the stream").
+//
 // MIT licence. DOOM CD32X, 2026.
 
 module doomsfx_core(
@@ -19,11 +21,16 @@ module doomsfx_core(
     output reg [22:0] r_addr,
     output reg        r_oe,
     input      [15:0] rom1_do,
+    // the SRAM chip (kit 5: the music's stream; word address) and "the MCU has it" (its copy of the next piece)
+    output reg [17:0] s_addr,
+    output reg        s_oe,
+    input      [15:0] sram_do,
+    input             s_busy,
     // the sound
     output reg signed [15:0] snd_l,
     output reg signed [15:0] snd_r
 );
-    localparam [15:0] KIT = 16'h0003;     // kit 3: the music voice
+    localparam [15:0] KIT = 16'h0005;     // kit 3: the music voice; kit 4: stereo files, and from the chip's start; kit 5: the stream
     localparam NV = 6;
 
 //************************************************************************************* the console's reads
@@ -39,15 +46,17 @@ module doomsfx_core(
     reg  [7:0]  lastop;
     reg  [NV-1:0] v_on, v_look;
     always @(posedge clk)
-        case (addr[3:1])
-        3'd0: q <= 16'h5346;
-        3'd1: q <= KIT;
-        3'd2: q <= {7'd0, m_on | m_start, 2'd0, v_on | v_look};
-        3'd3: q <= n_cmds;
-        3'd4: q <= n_bad;
-        3'd5: q <= n_ticks;
-        3'd6: q <= {8'd0, lastop};
-        default: q <= count;
+        case (addr[4:1])
+        4'd0: q <= 16'h5346;
+        4'd1: q <= KIT;
+        4'd2: q <= {7'd0, m_on | m_start | m_sact, 2'd0, v_on | v_look};
+        4'd3: q <= n_cmds;
+        4'd4: q <= n_bad;
+        4'd5: q <= n_ticks;
+        4'd6: q <= {8'd0, lastop};
+        4'd7: q <= count;
+        4'd8: q <= m_rp[17:2];          // kit 5: the stream's place in the ring
+        default: q <= 16'hA55A;
         endcase
 
 //************************************************************************************* the parser -> a 4-deep queue
@@ -133,6 +142,54 @@ module doomsfx_core(
     reg signed [16:0] m_out;
     reg [3:0]  m_nib;
     reg [14:0] m_stp;
+    // kit 4: a stereo file (its header's word 1 bit 0) - the right side's own decoder; m_low: the file at the chip's start
+    reg        m_st, m_low;
+    reg [6:0]  m_idxr;
+    reg signed [16:0] m_predr, m_prev2r, m_outr;
+    reg [3:0]  m_nibr;
+    reg [14:0] m_stpr;
+    wire [31:0] m_base = m_low ? 32'h000000 : 32'h100000;
+    // kit 5: the stream (doomsfx.h) - the ring's words through a queue in block RAM
+    reg        m_stream, m_sact;
+    reg [2:0]  m_hc;
+    reg [15:0] m_cw, m_magic, m_lenhi;
+    reg [17:0] m_rp;
+    reg [15:0] mfifo [0:511];
+    reg [8:0]  mf_r, mf_w;
+    reg [9:0]  mf_n;
+    reg [15:0] mf_q, mf_d;
+    reg        mf_we;
+    always @(posedge clk) begin
+        if (mf_we) mfifo[mf_w] <= mf_d;
+        mf_q <= mfifo[mf_r];
+    end
+    reg [1:0]  bsy;                     // s_busy into this clock
+    always @(posedge clk) bsy <= {bsy[0], s_busy};
+    reg        pbad;
+    reg [2:0]  pcnt;
+    wire       m_needw = m_st ? !m_pos[0] : m_pos[1:0] == 2'd0;
+    // one IMA nibble: {the new index, the new predictor}
+    function [23:0] ima_dec(input [3:0] nib, input [14:0] stp, input signed [16:0] pred, input [6:0] idx);
+        reg signed [17:0] dlt, np;
+        reg signed [7:0] ni;
+        begin
+            dlt = stp >> 3;
+            if (nib[2]) dlt = dlt + stp;
+            if (nib[1]) dlt = dlt + (stp >> 1);
+            if (nib[0]) dlt = dlt + (stp >> 2);
+            np = nib[3] ? pred - dlt : pred + dlt;
+            if (np > 32767) np = 32767;
+            if (np < -32768) np = -32768;
+            case (nib[2:0])
+            3'd4: ni = $signed({1'b0, idx}) + 2; 3'd5: ni = $signed({1'b0, idx}) + 4;
+            3'd6: ni = $signed({1'b0, idx}) + 6; 3'd7: ni = $signed({1'b0, idx}) + 8;
+            default: ni = $signed({1'b0, idx}) - 1;
+            endcase
+            if (ni < 0) ni = 0;
+            if (ni > 88) ni = 88;
+            ima_dec = {ni[6:0], np[16:0]};
+        end
+    endfunction
     function [14:0] ima_step(input [6:0] i);
         case (i)
         0: ima_step = 7; 1: ima_step = 8; 2: ima_step = 9; 3: ima_step = 10; 4: ima_step = 11; 5: ima_step = 12;
@@ -173,7 +230,8 @@ module doomsfx_core(
     localparam S_IDLE = 0, S_CMD = 1, S_V = 2, S_LOOK = 3, S_S0 = 4, S_S1 = 5, S_M1 = 6, S_M2 = 7, S_M3 = 8,
                S_M4 = 9, S_M5 = 10, S_M6 = 11, S_M7 = 12, S_M8 = 13, S_NEXT = 14, S_TL = 15, S_TR = 16,
                S_TR2 = 17, S_O1 = 18, S_O2 = 19, S_O3 = 20, S_RD = 21, S_VA = 22, S_LA = 23, S_ROOM = 24, S_PA = 25,
-               S_MU = 26, S_MH = 27, S_MD = 28, S_MD2 = 29, S_MV = 30, S_MV2 = 31, S_ME = 32;
+               S_MU = 26, S_MH = 27, S_MD = 28, S_MD2 = 29, S_MV = 30, S_MV2 = 31, S_ME = 32, S_ME2 = 33, S_MV3 = 34,
+               S_PF = 35, S_PF2 = 36, S_PF3 = 37, S_SQ = 38, S_SH = 39, S_SH2 = 40;
     reg [5:0]  st, ret;
     reg [2:0]  vi;
     reg [2:0]  lk;
@@ -192,7 +250,7 @@ module doomsfx_core(
     reg [15:0] magic;
     reg [31:0] tmp;
     reg [62:0] cw;
-    reg signed [31:0] pk2;
+    reg signed [31:0] pk2, pk3;
     // the voice being mixed, copied from the arrays
     reg [31:0] c_start, c_len, c_pos, c_idx, c_a;
     reg [13:0] c_pi;
@@ -216,7 +274,8 @@ module doomsfx_core(
     if (rst) begin
         st <= S_IDLE; r_oe <= 0; l_we <= 0; pend_tick <= 0; v_on <= 0; v_look <= 0; room <= 0; mix <= 0; w <= 0;
         dl1 <= 14'd2048; dl2 <= 14'd1536;
-        m_on <= 0; m_start <= 0; m_vol <= 0; m_loop <= 0; m_phase <= 0;
+        m_on <= 0; m_start <= 0; m_vol <= 0; m_loop <= 0; m_phase <= 0; m_st <= 0; m_low <= 0;
+        m_stream <= 0; m_sact <= 0; m_hc <= 0; mf_r <= 0; mf_w <= 0; mf_n <= 0; m_rp <= 0; mf_we <= 0; s_oe <= 0;
         n_cmds <= 0; n_ticks <= 0; count <= 0; lastop <= 0; snd_l <= 0; snd_r <= 0; n_bad_inc <= 0;
     end else begin
         l_we <= 1'b0; n_bad_inc <= 1'b0;
@@ -226,7 +285,7 @@ module doomsfx_core(
             if (f_n != 0 && !pend_tick) begin cw <= fifo[f_rd]; st <= S_CMD; end
             else if (pend_tick) begin
                 pend_tick <= tick; n_ticks <= n_ticks + 1'd1;
-                accl <= 0; accr <= 0; send <= 0; vi <= 0; st <= S_MU;
+                accl <= 0; accr <= 0; send <= 0; vi <= 0; st <= S_PF;
             end
         S_CMD: begin                    // a command (doomsfx.c run)
             n_cmds <= n_cmds + 1'd1; lastop <= cw[62:55]; st <= S_IDLE;
@@ -244,8 +303,12 @@ module doomsfx_core(
             4'hA: if (cw[58:55] < NV) begin v_on[cw[57:55]] <= 0; v_look[cw[57:55]] <= 0; end else n_bad_inc <= 1'b1;
             4'hB: begin room <= cw[54:48]; mix <= cw[47:41]; st <= S_ROOM; end
             4'hC: begin v_on <= 0; v_look <= 0; end
-            4'hD: begin m_vol <= cw[54:48]; m_loop <= cw[41]; m_on <= 0; m_start <= 1; end
-            4'hE: begin m_on <= 0; m_start <= 0; end
+            4'hD: begin
+                      m_vol <= cw[54:48]; m_loop <= cw[41]; m_low <= cw[42]; m_stream <= cw[43]; m_on <= 0;
+                      if (cw[43]) begin m_start <= 0; m_sact <= 1; m_hc <= 0; mf_r <= 0; mf_w <= 0; mf_n <= 0; m_rp <= 0; end
+                      else begin m_start <= 1; m_sact <= 0; end
+                  end
+            4'hE: begin m_on <= 0; m_start <= 0; m_sact <= 0; end
             4'hF: m_vol <= cw[54:48];
             default: ;
             endcase
@@ -256,73 +319,129 @@ module doomsfx_core(
         end
         S_LA: begin dl1 <= tmp[13:0]; dl2 <= ((tmp * 3) >> 2); st <= S_IDLE; end
         // ---- the music (doomsfx.c music()), first in the sample: its output into accl / accr
+        // ---- the stream's queue: a word of the ring a sample, not while the MCU has the chip
+        S_PF:
+            if (m_sact && !bsy[1] && mf_n != 10'd512) begin
+                s_addr <= m_rp; s_oe <= 1'b1; pcnt <= 0; pbad <= 0; st <= S_PF2;
+            end else st <= S_MU;
+        S_PF2: begin
+            pcnt <= pcnt + 1'd1;
+            if (bsy[1]) pbad <= 1'b1;
+            if (pcnt == 3'd6) begin
+                s_oe <= 1'b0;
+                if (!pbad && !bsy[1]) begin mf_d <= sram_do; mf_we <= 1'b1; st <= S_PF3; end
+                else st <= S_MU;        // (the MCU took the chip meanwhile: this word again at the next sample)
+            end
+        end
+        S_PF3: begin
+            mf_we <= 1'b0; mf_w <= mf_w + 1'd1; mf_n <= mf_n + 1'd1; m_rp <= m_rp + 1'd1;
+            st <= S_MU;
+        end
+        S_SH:                           // the stream's header: a word of the queue a sample
+            if (mf_n == 0) begin m_out <= 0; m_outr <= 0; st <= S_MV; end
+            else st <= S_SH2;
+        S_SH2: begin
+            mf_r <= mf_r + 1'd1; mf_n <= mf_n - 1'd1; m_hc <= m_hc + 1'd1;
+            case (m_hc)
+            3'd0: m_magic <= mf_q;
+            3'd1: m_st <= mf_q[0];
+            3'd2: m_lenhi <= mf_q;
+            default: begin
+                m_len <= {m_lenhi, mf_q};
+                if (m_magic == 16'h4D55 && {m_lenhi, mf_q} != 0) m_on <= 1; else m_sact <= 0;
+                m_pos <= 0; m_pred <= 0; m_idx <= 0; m_phase <= 0; m_predr <= 0; m_idxr <= 0;
+            end
+            endcase
+            m_out <= 0; m_outr <= 0; st <= S_MV;
+        end
+        S_SQ: begin                     // the next word of the stream
+            m_cw <= mf_q; rq <= mf_q; mf_r <= mf_r + 1'd1; mf_n <= mf_n - 1'd1;
+            m_phase <= 1; st <= S_MD;
+        end
         S_MU:
-            if (m_start) begin lk <= 0; psram(32'h100000, S_MH); end
-            else if (!m_on) begin m_out <= 0; st <= S_MV; end
-            else if (m_phase) begin m_phase <= 0; m_out <= m_pred; st <= S_MV; end
-            else begin m_phase <= 1; psram(32'h100004 + (m_pos >> 2), S_MD); end
-        S_MH: begin                     // the header: magic, (word 1), the count's high and low words
+            if (m_sact && !m_on) st <= S_SH;
+            else if (m_start) begin lk <= 0; psram(m_base, S_MH); end
+            else if (!m_on) begin m_out <= 0; m_outr <= 0; st <= S_MV; end
+            else if (m_phase) begin m_phase <= 0; m_out <= m_pred; m_outr <= m_st ? m_predr : m_pred; st <= S_MV; end
+            else if (m_stream) begin
+                if (!m_needw) begin m_phase <= 1; rq <= m_cw; st <= S_MD; end
+                else if (mf_n == 0) begin m_out <= m_pred; m_outr <= m_st ? m_predr : m_pred; st <= S_MV; end   // held
+                else st <= S_SQ;
+            end
+            else begin m_phase <= 1; psram(m_base + 32'd4 + (m_st ? (m_pos >> 1) : (m_pos >> 2)), S_MD); end
+        S_MH: begin                     // the header: magic, word 1 (bit 0: stereo), the count's high and low words
             case (lk)
-            3'd0: begin magic <= rq; lk <= 1; psram(32'h100002, S_MH); end
-            3'd1: begin tmp[31:16] <= rq; lk <= 2; psram(32'h100003, S_MH); end
+            3'd0: begin magic <= rq; lk <= 1; psram(m_base + 32'd1, S_MH); end
+            3'd1: begin m_st <= rq[0]; lk <= 2; psram(m_base + 32'd2, S_MH); end
+            3'd2: begin tmp[31:16] <= rq; lk <= 3; psram(m_base + 32'd3, S_MH); end
             default: begin
                 m_start <= 0;
                 m_len <= {tmp[31:16], rq};
                 m_on <= magic == 16'h4D55 && {tmp[31:16], rq} != 0;
-                m_pos <= 0; m_pred <= 0; m_idx <= 0; m_phase <= 0;
+                m_pos <= 0; m_pred <= 0; m_idx <= 0; m_phase <= 0; m_predr <= 0; m_idxr <= 0;
                 st <= S_MU;             // (and on with this sample, as the model)
             end
             endcase
         end
-        S_MD: begin                     // the nibble and its step (one clock: the table)
-            case (m_pos[1:0])
-            2'd0: m_nib <= rq[15:12]; 2'd1: m_nib <= rq[11:8]; 2'd2: m_nib <= rq[7:4]; default: m_nib <= rq[3:0];
-            endcase
+        S_MD: begin                     // the nibble(s) and the step(s) (one clock: the table)
+            if (m_st) begin
+                m_nib  <= m_pos[0] ? rq[7:4] : rq[15:12];
+                m_nibr <= m_pos[0] ? rq[3:0] : rq[11:8];
+            end else
+                case (m_pos[1:0])
+                2'd0: m_nib <= rq[15:12]; 2'd1: m_nib <= rq[11:8]; 2'd2: m_nib <= rq[7:4]; default: m_nib <= rq[3:0];
+                endcase
             m_stp <= ima_step(m_idx);
+            m_stpr <= ima_step(m_idxr);
             st <= S_ME;
         end
-        S_ME: begin : mdec              // the nibble decoded
-            reg [3:0] nib;
-            reg [14:0] stp;
-            reg signed [17:0] dlt, np;
-            reg signed [7:0] ni;
-            nib = m_nib;
-            stp = m_stp;
-            dlt = stp >> 3;
-            if (nib[2]) dlt = dlt + stp;
-            if (nib[1]) dlt = dlt + (stp >> 1);
-            if (nib[0]) dlt = dlt + (stp >> 2);
-            np = nib[3] ? m_pred - dlt : m_pred + dlt;
-            if (np > 32767) np = 32767;
-            if (np < -32768) np = -32768;
-            case (nib[2:0])
-            3'd4: ni = $signed({1'b0, m_idx}) + 2; 3'd5: ni = $signed({1'b0, m_idx}) + 4;
-            3'd6: ni = $signed({1'b0, m_idx}) + 6; 3'd7: ni = $signed({1'b0, m_idx}) + 8;
-            default: ni = $signed({1'b0, m_idx}) - 1;
-            endcase
-            if (ni < 0) ni = 0;
-            if (ni > 88) ni = 88;
+        S_ME: begin : mdec              // the (left) nibble decoded
+            reg [23:0] dq;
+            dq = ima_dec(m_nib, m_stp, m_pred, m_idx);
             m_prev2 <= m_pred;
-            m_pred <= np[16:0];
-            m_idx <= ni[6:0];
+            m_pred <= dq[16:0];
+            m_idx <= dq[23:17];
+            m_prev2r <= m_predr;
+            if (m_st) st <= S_ME2;
+            else begin m_pos <= m_pos + 1; st <= S_MD2; end
+        end
+        S_ME2: begin : mdecr            // the right one
+            reg [23:0] dq;
+            dq = ima_dec(m_nibr, m_stpr, m_predr, m_idxr);
+            m_predr <= dq[16:0];
+            m_idxr <= dq[23:17];
             m_pos <= m_pos + 1;
             st <= S_MD2;
         end
-        S_MD2: begin                    // the end, the loop; the output halfway from the last sample
+        S_MD2: begin : mend             // the end, the loop; the output halfway from the last sample
+            reg signed [16:0] ol2, or2;
             if (m_pos >= m_len) begin
-                if (m_loop) begin m_pos <= 0; m_pred <= 0; m_idx <= 0; m_out <= (m_prev2 + 17'sd0) >>> 1; end
-                else begin m_on <= 0; m_out <= (m_prev2 + m_pred) >>> 1; end
-            end else m_out <= (m_prev2 + m_pred) >>> 1;
+                if (m_loop) begin
+                    m_pos <= 0; m_pred <= 0; m_idx <= 0; m_predr <= 0; m_idxr <= 0;
+                    ol2 = (m_prev2 + 17'sd0) >>> 1; or2 = (m_prev2r + 17'sd0) >>> 1;
+                end else begin
+                    m_on <= 0; m_sact <= 0;
+                    ol2 = (m_prev2 + m_pred) >>> 1; or2 = (m_prev2r + m_predr) >>> 1;
+                end
+            end else begin ol2 = (m_prev2 + m_pred) >>> 1; or2 = (m_prev2r + m_predr) >>> 1; end
+            m_out <= ol2;
+            m_outr <= m_st ? or2 : ol2;
             st <= S_MV;
         end
         S_MV: begin : mvol
             reg signed [31:0] mo, mv;
             mo = m_out; mv = {25'd0, m_vol};
             pk2 <= mo * mv;
+            st <= S_MV3;
+        end
+        S_MV3: begin : mvolr
+            reg signed [31:0] mo, mv;
+            mo = m_outr; mv = {25'd0, m_vol};
+            pk3 <= mo * mv;
             st <= S_MV2;
         end
-        S_MV2: begin                    // the music into both sides
-            accl <= pk2 >>> 7; accr <= pk2 >>> 7;
+        S_MV2: begin                    // the music into its sides
+            accl <= pk2 >>> 7; accr <= pk3 >>> 7;
             st <= S_V;
         end
         S_V:

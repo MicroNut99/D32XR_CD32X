@@ -1,5 +1,5 @@
 // tb_doomsfx.cpp - the core (rtl/doomsfx_core.sv) against the model (model/doomsfx.c), sample for sample.
-// Usage: tb_doomsfx <SFXBANK.BIN> [seconds] [out.wav|-] [burst|x] [MUSnn.BIN]  (the bank: tools/make_sfxbank.py from the owner's SOUNDS.WAD; kit 3: a music file at word 0x100000, random MUSIC / MUSOFF / MUSVOL commands)
+// Usage: tb_doomsfx <SFXBANK.BIN> [seconds] [out.wav|-] [burst|x] [MUSnn.BIN] [low|stream]  (the bank: tools/make_sfxbank.py from the owner's SOUNDS.WAD; kit 3: a music file at word 0x100000, random MUSIC / MUSOFF / MUSVOL commands)
 #include "Vdoomsfx_core.h"
 #include "verilated.h"
 #include <cstdio>
@@ -11,6 +11,10 @@ extern "C" {
 
 static Vdoomsfx_core *t;
 static std::vector<uint16_t> bank;
+static std::vector<uint16_t> ring(0x40000, 0);
+// the core's place in ring words since the last MUSIC, from SFXS_RING (the ring's word / 4, wrapping)
+static long corew = 0; static uint16_t lastrp = 0;
+static long fedbase_core(sfx_t *m, long) { uint16_t r = sfx_status(m, SFXS_RING); corew += (uint16_t)(r - lastrp) * 4L; lastrp = r; return corew; }       // kit 5: the SRAM chip, the music's stream
 static uint64_t clocks;
 
 static void clk1()
@@ -19,6 +23,7 @@ static void clk1()
     // the PSRAM: the word at r_addr while r_oe
     uint32_t wi = t->r_addr >> 1;
     t->rom1_do = (t->r_oe && wi < bank.size()) ? bank[wi] : 0xDEAD;
+    t->sram_do = (t->s_oe && !t->s_busy) ? ring[t->s_addr & 0x3FFFF] : 0xBAD1;   // (the MCU has the chip: not the core's data)
     t->clk = 1; t->eval();
     clocks++;
 }
@@ -47,11 +52,22 @@ int main(int argc, char **argv)
     for (int c; (c = fgetc(f)) != EOF;) { int d = fgetc(f); bank.push_back((uint16_t)(c << 8 | d)); }
     fclose(f);
     // (kit 3) a music file at the chip's word 0x100000: argv[5]
+    int low = 0;
+    // (kit 5) argv[6] = stream: the file fed into the SRAM ring as the game would (pieces ahead of the core, the chip
+    // busy for 330 samples a piece), MUSIC's flags bit 2; the file's samples again at each loop
+    std::vector<uint16_t> sfile; bool stream = false;
+    const bool more = getenv("MUSMORE") != nullptr;
+    const bool starve = getenv("STARVE") != nullptr;      // more music commands
     if (argc > 5) {
         FILE *mf = fopen(argv[5], "rb");
         if (!mf) { perror(argv[5]); return 2; }
-        if (bank.size() < 0x100000) bank.resize(0x100000, 0);
-        bank.resize(0x100000);
+        // (kit 4) argv[6] = low: the file at the chip's start instead (no bank), MUSIC's flags bit 1
+        if (argc > 6 && argv[6][0] == 's') {
+            stream = true; low = 4;
+            for (int c; (c = fgetc(mf)) != EOF;) { int d = fgetc(mf); sfile.push_back((uint16_t)(c << 8 | d)); }
+        }
+        else if (argc > 6 && argv[6][0] == 'l') { low = 2; bank.clear(); }
+        else { if (bank.size() < 0x100000) bank.resize(0x100000, 0); bank.resize(0x100000); }
         for (int c; (c = fgetc(mf)) != EOF;) { int d = fgetc(mf); bank.push_back((uint16_t)(c << 8 | d)); }
         fclose(mf);
     }
@@ -61,18 +77,39 @@ int main(int argc, char **argv)
     if (wav) { static char h[44] = {0}; fwrite(h, 1, 44, wav); }
 
     t = new Vdoomsfx_core;
-    static sfx_t m; sfx_reset(&m);
+    static sfx_t m; m.ring = ring.data(); sfx_reset(&m);
+    // the feeder: fed = ring words written since the last MUSIC; the file's data words, round and round
+    long fed = 0, fpos = 0, busy_left = 0, feeds = 0; uint32_t datw = 0; bool feeding = false;
+    if (stream) { uint32_t len = (uint32_t)sfile[2] << 16 | sfile[3]; uint32_t per = (sfile[1] & 1) ? 2 : 4; datw = (len + per - 1) / per; }
     t->rst = 1; t->tick = 0; t->ce_lo_n = 1; t->oe_n = 1; t->addr = 0;
     for (int i = 0; i < 10; i++) clk1();
     t->rst = 0;
 
-    const int count = bank[1];
+    const int count = low ? 8 : bank[1];     // (low: no bank - the sounds asked for are not there)
     const int ticks = (int)(secs * 44100);
     uint32_t rng = 12345;
     auto rnd = [&](int n) { rng = rng * 1103515245u + 12345u; return (int)((rng >> 16) % n); };
     long bad = 0, played = 0, musics = 0;
     for (int k = 0; k < ticks; k++) {
         // the tick, then 1,133 clocks (50 MHz / 44,100); commands half way, as the model takes them between ticks
+        if (stream) {
+            if (busy_left > 0) busy_left--;
+            // the game: when 16 KB of the ring are free behind the core, the next 8 KB piece (the chip busy meanwhile)
+            if (feeding && busy_left == 0 && !(starve && k > 150000 && k < 200000)) {      // (STARVE: the game late for a second)
+                long core = fedbase_core(&m, fed);
+                if (fed - core < 0x40000 - 0x2000 - 0x1000) {
+                    for (int i = 0; i < 0x1000; i++) {
+                        uint16_t w;
+                        if (fpos < 4) w = sfile[fpos];
+                        else w = sfile[4 + ((fpos - 4) % datw)];
+                        ring[(fed + i) & 0x3FFFF] = w; fpos++;
+                    }
+                    fed += 0x1000; busy_left = 330; feeds++;
+                }
+            }
+            t->s_busy = busy_left > 0; m.ring_busy = busy_left > 0;
+            for (int i = 0; i < 4; i++) clk1();
+        }
         t->tick = 1; clk1(); t->tick = 0;
         int16_t ml, mr;
         sfx_tick(&m, bank.data(), (uint32_t)bank.size(), &ml, &mr);
@@ -83,9 +120,14 @@ int main(int argc, char **argv)
                 uint8_t seq[8] = {(uint8_t)(0x80 | v), (uint8_t)(1 + rnd(count - 1)), 100, 100, 8, 0, 0, 60};
                 for (int i = 0; i < 8; i++) { cmd_read(seq[i]); sfx_byte(&m, seq[i]); used += 12; }
             }
+        } else if (stream && k == 100) {            // (stream) the music from the start, looping
+            uint8_t seq[3] = {0xD0, 100, (uint8_t)(1 | low)};
+            for (int i = 0; i < 3; i++) { cmd_read(seq[i]); sfx_byte(&m, seq[i]); used += 12; }
+            musics++; fed = 0; fpos = 0; feeding = true; corew = 0; lastrp = 0;
         } else if (k % 2205 == 0) {                  // 20 times a second: something to do
             uint8_t seq[16]; int n = 0;
             int what = rnd(10), v = rnd(6);
+            if (more && rnd(3) == 0) what = 8;
             if (what < 5) {
                 seq[n++] = 0x80 | v; seq[n++] = 1 + rnd(count - 1); seq[n++] = rnd(128); seq[n++] = rnd(128);
                 int p = 900 + rnd(250); seq[n++] = p >> 7; seq[n++] = p & 127; seq[n++] = rnd(3) ? 0 : rnd(100);
@@ -96,8 +138,10 @@ int main(int argc, char **argv)
             } else if (what == 7) seq[n++] = 0xA0 | v;
             else if (what == 8) {
                 int m = rnd(4);
+                if (more) m = 1 + rnd(3);
                 if (m == 0) { seq[n++] = 0xB0; seq[n++] = rnd(128); seq[n++] = rnd(128); }
-                else if (m == 1) { musics++; seq[n++] = 0xD0; seq[n++] = rnd(128); seq[n++] = rnd(2); }
+                else if (m == 1) { musics++; seq[n++] = 0xD0; seq[n++] = rnd(128); seq[n++] = rnd(2) | low;
+                                   if (stream) { fed = 0; fpos = 0; feeding = true; corew = 0; lastrp = 0; } }
                 else if (m == 2) { seq[n++] = 0xE0; }
                 else { seq[n++] = 0xF0; seq[n++] = rnd(128); }
             }
@@ -111,7 +155,8 @@ int main(int argc, char **argv)
         }
         if (wav) { int16_t s2[2] = {ml, mr}; fwrite(s2, 2, 2, wav); }
     }
-    for (int k = 0; k < 8; k++) {
+    if (stream) printf("%ld pieces fed; ", feeds);
+    for (int k = 0; k < SFXS_N; k++) {
         uint16_t c = status(k), mm = sfx_status(&m, k);
         if (k != SFXS_TICKS && c != mm) { printf("status %d: core %04x model %04x\n", k, c, mm); bad++; }
     }

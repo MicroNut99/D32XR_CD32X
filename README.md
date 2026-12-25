@@ -151,7 +151,7 @@ into the cart again.
 | 5. DOOM 32X+CD (cartridge + disc) | a flash cart with the 32X game + the disc in the Sega CD | `CARTCD=1 DISC_NAME=DOOM32XCD_V5 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32XCD_V5/`: `DOOM32XCD_V5.32x` (the cartridge ROM, for the SD card) + `DOOM32XCD_V5.cue` / `.bin` |
 | 5x. DOOM 32X+CD for the X series | Mega EverDrive X3 / X5 / X7 + the disc in the Sega CD | `CARTCD=1 EDX=1 BRAMSAVE=1 DISC_NAME=DOOM32XCD_X_V9 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32XCD_X_V9/` (the save in the Sega CD's backup RAM) |
 | 5m. DOOM 32X+CD, MiSTer test | retrorepair's Mega Drive + Mega CD + 32X core for the MiSTer (not run on one yet) | `CARTCD=1 MISTER=1 DISC_NAME=DOOM32XCD_MISTER_TEST1 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32XCD_MISTER_TEST1/`: version 5 with diagnostics (`d32xr/mister_diag.h`): the cartridge summed at the start and before the texture list is read, the save RAM switched off when it is wrong, and a screen to photograph for that, a crash, an error or 45 s of nothing. For the MiSTer the `.32x` goes beside the `.cue` as `cart.rom`, with a US BIOS as `cd_bios.rom` |
-| 6. DOOM from the SD card | Mega EverDrive PRO + 32X (+ a Sega CD for the CD audio and effects) | `CARTSD=1 DISC_NAME=DOOM32X_SDFX_V15 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32X_SDFX_V15/`: `DOOM32X_SDFX_V15.32x` + `DOOM32X_SDFX/` (the WADs, SOUNDS.WAD) - section "CARTSD" |
+| 6. DOOM from the SD card | Mega EverDrive PRO + 32X (+ a Sega CD for the CD audio and effects) | `CARTSD=1 DISC_NAME=DOOM32X_SDFX_V16 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32X_SDFX_V16/`: `DOOM32X_SDFX_V16.32x` + `DOOM32X_SDFX/` (the WADs, SOUNDS.WAD) - section "CARTSD" |
 | **7. DOOM from the SD card, Mega EverDrive X7** | Mega EverDrive X7 (X5: not tried) + 32X + a Sega CD (no disc needed) | `CARTX=1 DISC_NAME=DOOM32X_SDFX_X7_V7 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32X_SDFX_X7_V7/`: `DOOM32X_SDFX_X7_V7.32x` + `DOOM32X_SDFX/` (the PRO's folder and `DOOM32X.SAV`) - section "CARTX" |
 
 **Not releases - Plutonia, with `ADDED_WADS=1` added to each command.** With its own walls, floors and skies (`PLUTEX=1`, section "Plutonia's own walls, floors and
@@ -696,6 +696,15 @@ to. V11 with a Sega CD and an empty tray asked its Sub-CPU for the effects from 
 
 - **V14: the card's folder is `DOOM32X_SDFX`** (the project's name; `DOOM32XSD` up to V13), so an older version's folder on the
   card is not read. V14 is V13 but for that.
+- **V16: the music in stereo, streamed** (24 Dec 2026, the owner: stereo, nothing cut - "3"). The sound core is kit 5
+  (`fpga/doomsfx`): its music voice plays stereo files, and a track of any length - the game feeds the file 32 KB at a
+  time into the cart's 512 KB SRAM chip (a ring; krikzz's SSF mapper does not use that chip), the core plays it from
+  there through a queue of its own, so the MCU's copy of the next piece never interrupts it, and the effects' bank in
+  the PSRAM is not touched. `MUSnn.BIN` are new files (`fpga/doomsfx/tools/make_music.py`: stereo, 22,050 Hz, whole
+  tracks) and need the new `mega-pro.rbf`; V15's files and core still go together. In Verilator the core equals the
+  model (0 samples different, `fpga/doomsfx/sim/README.md`); in ares a 12 s stereo test track looped for minutes with
+  no gap (its left and right tones apart, the loops 12.0 s apart). **Not on the console yet** - new there: the MCU's
+  copy into the SRAM chip (address 0x1000000) from a game, and the core reading that chip.
 - **V15: Fusion's own menu again** - DOOM.WAD keeps its name (V10-V14 had it as DOOM ULTIMATE), and the select menu has
   Fusion's spacing and order.
 - DOOM, DOOM II, RESURRECTION, TNT MINI; no PAIN, no PLUTEX. **Fusion's IWAD is in the ROM byte for byte** (V1-V12

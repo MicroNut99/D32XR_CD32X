@@ -136,6 +136,38 @@ static int fx_status(void) { return 0; }
 static int fx_status(void) { return FX_CART(0x3FFE04); }
 #endif
 static void fx_alloff(void) { fx_b(0xC0); }
+/* V16 (fpga/doomsfx kit 5): the music streamed - a track of any length, stereo.  The 68000 has the MCU copy the file 32 KB
+   at a time into the cart's SRAM ring (512 KB; src-md/sd_fs.c sd_stream_piece), the core plays it from there and tells
+   where it is (status word 8: the ring's word / 4).  fx_stream_feed, once a tic, asks for the next piece when the ring
+   has room: at once while less than 128 KB is ahead of the core, else every 8th tic. */
+#define fx_stream (fx_avail && fx_kit >= 5)
+static int fx_strm_on = 0;
+static unsigned fx_strm_fed = 0, fx_strm_used = 0, fx_strm_tic = 0;
+static uint16_t fx_strm_rp = 0;
+static void fx_musoff(void) { fx_b(0xE0); fx_mus_track = 0; fx_strm_on = 0; }
+static void fx_stream_feed(void)
+{
+	uint16_t rp;
+	unsigned ahead, n;
+	if (!fx_strm_on)
+		return;
+	if (!(fx_status() & 0x100)) { fx_strm_on = 0; return; }    /* the track ended (or was never there) */
+	rp = FX_CART(0x3FFE10);
+	fx_strm_used += (unsigned)(uint16_t)(rp - fx_strm_rp) << 3;
+	fx_strm_rp = rp;
+	ahead = fx_strm_fed - fx_strm_used;
+	fx_strm_tic++;
+	if (ahead > 0x80000 - 0xC000)              /* the ring is full (a piece is 32 KB; the core's queue is behind its place) */
+		return;
+	if (ahead > 0x20000 && (fx_strm_tic & 7))
+		return;
+	while (MARS_SYS_COMM0);
+	*(volatile unsigned *)&MARS_SYS_COMM8 = 0;
+	MARS_SYS_COMM0 = 0x2F00;                   /* src-md/crt0.s stream_piece */
+	while (MARS_SYS_COMM0);
+	n = *(volatile unsigned *)&MARS_SYS_COMM8;
+	if (n) fx_strm_fed += n;
+}
 /* the room: a sky overhead - a long faint echo; indoors - the taller and the more walls, the bigger and the louder */
 static void fx_room_update(void)
 {
@@ -911,6 +943,7 @@ void S_UpdateSounds(void)
 {
 #ifdef CARTSD
 	fx_pack_update();
+	fx_stream_feed();
 #endif
 #ifdef CD32X
 	if (cdplay_track && cdplay_loop)
@@ -1075,13 +1108,13 @@ static void S_PlayCDTrack(int playtrack, int looping)
 	{
 		if (fx_mus_track == playtrack && (fx_status() & 0x100))
 			return;                         /* playing already (a resume) */
-		fx_b(0xE0);                         /* off before the MCU writes over it */
-		fx_mus_track = 0;
+		fx_musoff();                        /* off before the MCU writes over it */
 	}
 #endif
 #ifdef CARTSD
 	/* the music not the Sega CD's (its row): 0x4000 asks src-md/crt0.s start_cd for the SD card's file, a disc or not */
-	Mars_PlayTrack(1, playtrack | (fx_music && mcd_avail && !(segacd_use & 2) ? 0x4000 : 0), cd_pwad_name, -1, 0, looping);
+	/* V16: 0x2000 - as a stream (kit 5), 0x1000 its loop (Mars_PlayTrack's own loop bit is masked off on the way) */
+	Mars_PlayTrack(1, playtrack | (fx_music && mcd_avail && !(segacd_use & 2) ? 0x4000 : 0) | (fx_stream ? 0x2000 | (looping ? 0x1000 : 0) : 0), cd_pwad_name, -1, 0, looping);
 #else
 	Mars_PlayTrack(1, playtrack, cd_pwad_name, -1, 0, looping);
 #endif
@@ -1089,6 +1122,13 @@ static void S_PlayCDTrack(int playtrack, int looping)
 	if (fx_music && MARS_SYS_COMM2 == 0x4D55)
 	{
 		fx_mus_track = playtrack;
+		if (fx_stream)
+		{
+			fx_strm_fed = *(volatile unsigned *)&MARS_SYS_COMM8;    /* the first piece is in the ring */
+			fx_strm_used = 0; fx_strm_rp = 0; fx_strm_tic = 0; fx_strm_on = 1;
+			fx_b(0xD0); fx_b(fx_musvol()); fx_b((looping ? 1 : 0) | 4);
+			return;
+		}
 		fx_b(0xD0); fx_b(fx_musvol()); fx_b(looping ? 1 : 0);
 		return;                             /* (not S_CDPlayStarted: no disc whose reads stop it) */
 	}
@@ -1159,7 +1199,7 @@ static void S_StartSong2(int musiclump, int looping, int cdtrack)
 	   With it they play their own FM music */
 	if (mt == mustype_cd && mars_num_cd_tracks == 26 && num_music > 0 && D_strncasecmp(vgm_tracks[0].name, "D_E1M1", 6))
 	{
-		if (fx_music) { fx_b(0xE0); fx_mus_track = 0; }
+		if (fx_music) fx_musoff();
 		mt = mustype_fm;
 	}
 	if (mt != mustype_cd) cda_now = 0;
@@ -1290,7 +1330,7 @@ void S_StopSong(void)
 	cdplay_track = 0;
 #endif
 #ifdef CARTSD
-	if (fx_music) { fx_b(0xE0); fx_mus_track = 0; }
+	if (fx_music) fx_musoff();
 #endif
 	Mars_StopTrack();
 	curmusic = mus_none;

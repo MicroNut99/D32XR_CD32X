@@ -1,5 +1,5 @@
 @echo off
-rem build_doomsfx.bat - DOOM CD32X's sound-effects core (fpga\doomsfx): mega-pro.rbf for the .32x
+rem build_doomsfx.bat - DOOM CD32X's sound core (fpga\doomsfx, kit 5: stereo music, streamed): mega-pro.rbf for the .32x
 rem
 rem Double-click it. It copies the sound core into krikzz's FPGA tree, builds it with Quartus (5-10 minutes) and
 rem leaves mega-pro.rbf beside this .bat. Copy mega-pro.rbf and the .32x into one folder of the SD card (no .cue).

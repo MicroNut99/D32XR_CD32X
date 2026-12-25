@@ -658,6 +658,9 @@ no_cmd:
         dc.w    resume_spcm_track - prireqtbl
         dc.w    open_cd_tray - prireqtbl
         dc.w    play_cd_roq_file - prireqtbl
+.ifdef CARTSD
+        dc.w    stream_piece - prireqtbl     /* 47 (0x2F): CARTSD V16 - the music stream's next piece (sd_fs.c sd_stream_piece) */
+.endif
 
 | process request from Secondary SH2
 handle_sec_req:
@@ -1258,6 +1261,14 @@ sfx_pack:
         move.w  d0,0xA15122
         move.w  #0,0xA15120         /* done */
         bra     main_loop
+
+| CARTSD V16 (fpga/doomsfx kit 5): the next piece of the music's stream into the cart's SRAM ring (sd_fs.c
+| sd_stream_piece, the SH2s parked); its size in COMM8 (0: none)
+stream_piece:
+        jsr     sd_stream_piece
+        move.l  d0,0xA15128
+        move.w  #0,0xA15120         /* done */
+        bra     main_loop
 .endif
 
 start_music:
@@ -1548,7 +1559,7 @@ start_cd:
         move.w  #0,0xA15120         /* done */
         bra     main_loop
 19:
-        andi.w  #0xBFFF,0xA15122    /* (bit 14 off for the disc's own path) */
+        andi.w  #0x8FFF,0xA15122    /* (bits 14-12 off for the disc's own path: the SD file / stream / loop asks) */
 .endif
         tst.w   cd_ok
         beq     2f                  /* couldn't init cd */
