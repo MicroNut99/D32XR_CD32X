@@ -13,3 +13,8 @@ a stereo file beside the bank (18 music starts in 5 s), a stereo file at the chi
 mono kit 3 file (13 starts), the stream (`stream`: the file fed into the SRAM ring 8 KB at a time with the chip busy for
 330 samples a piece - 387 pieces, 7 starts in 10 s; with `STARVE`: 195 pieces), bursts without music; status words equal,
 the ring's place (word 8) too.
+
+24 Dec 2026, kit 6 (a 44,100 Hz file: the header's word 1 bit 1; status word 9, the samples held): **0 samples
+different** in each - a 44,100 Hz stereo file streamed for 8 s (269 pieces, 5 starts; the same with `STARVE`), the same
+file beside the bank (4 s), kit 5's 22,050 Hz file streamed with `MUSMORE` (399 pieces, 14 starts); status words equal,
+word 9 too.

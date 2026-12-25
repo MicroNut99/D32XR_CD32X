@@ -30,7 +30,8 @@ module doomsfx_core(
     output reg signed [15:0] snd_l,
     output reg signed [15:0] snd_r
 );
-    localparam [15:0] KIT = 16'h0005;     // kit 3: the music voice; kit 4: stereo files, and from the chip's start; kit 5: the stream
+    localparam [15:0] KIT = 16'h0006;     // kit 3: the music voice; kit 4: stereo files, and from the chip's start; kit 5: the stream;
+                                          // kit 6: a 44,100 Hz file (a frame every sample), status word 9
     localparam NV = 6;
 
 //************************************************************************************* the console's reads
@@ -56,6 +57,7 @@ module doomsfx_core(
         4'd6: q <= {8'd0, lastop};
         4'd7: q <= count;
         4'd8: q <= m_rp[17:2];          // kit 5: the stream's place in the ring
+        4'd9: q <= m_held;              // kit 6: the samples held for an empty queue, this track
         default: q <= 16'hA55A;
         endcase
 
@@ -143,7 +145,7 @@ module doomsfx_core(
     reg [3:0]  m_nib;
     reg [14:0] m_stp;
     // kit 4: a stereo file (its header's word 1 bit 0) - the right side's own decoder; m_low: the file at the chip's start
-    reg        m_st, m_low;
+    reg        m_st, m_low, m_hi;       // (m_hi, kit 6: the header's word 1 bit 1 - 44,100 Hz, a frame every sample)
     reg [6:0]  m_idxr;
     reg signed [16:0] m_predr, m_prev2r, m_outr;
     reg [3:0]  m_nibr;
@@ -154,6 +156,7 @@ module doomsfx_core(
     reg [2:0]  m_hc;
     reg [15:0] m_cw, m_magic, m_lenhi;
     reg [17:0] m_rp;
+    reg [15:0] m_held;
     (* ramstyle = "logic" *) reg [15:0] mfifo [0:127];     // (registers: the chip's block RAM is the reverb line's and krikzz's)
     reg [6:0]  mf_r, mf_w;
     reg [7:0]  mf_n;
@@ -274,8 +277,8 @@ module doomsfx_core(
     if (rst) begin
         st <= S_IDLE; r_oe <= 0; l_we <= 0; pend_tick <= 0; v_on <= 0; v_look <= 0; room <= 0; mix <= 0; w <= 0;
         dl1 <= 14'd2048; dl2 <= 14'd1536;
-        m_on <= 0; m_start <= 0; m_vol <= 0; m_loop <= 0; m_phase <= 0; m_st <= 0; m_low <= 0;
-        m_stream <= 0; m_sact <= 0; m_hc <= 0; mf_r <= 0; mf_w <= 0; mf_n <= 0; m_rp <= 0; mf_we <= 0; s_oe <= 0;
+        m_on <= 0; m_start <= 0; m_vol <= 0; m_loop <= 0; m_phase <= 0; m_st <= 0; m_low <= 0; m_hi <= 0;
+        m_stream <= 0; m_sact <= 0; m_hc <= 0; mf_r <= 0; mf_w <= 0; mf_n <= 0; m_rp <= 0; mf_we <= 0; s_oe <= 0; m_held <= 0;
         n_cmds <= 0; n_ticks <= 0; count <= 0; lastop <= 0; snd_l <= 0; snd_r <= 0; n_bad_inc <= 0;
     end else begin
         l_we <= 1'b0; n_bad_inc <= 1'b0;
@@ -305,7 +308,7 @@ module doomsfx_core(
             4'hC: begin v_on <= 0; v_look <= 0; end
             4'hD: begin
                       m_vol <= cw[54:48]; m_loop <= cw[41]; m_low <= cw[42]; m_stream <= cw[43]; m_on <= 0;
-                      if (cw[43]) begin m_start <= 0; m_sact <= 1; m_hc <= 0; mf_r <= 0; mf_w <= 0; mf_n <= 0; m_rp <= 0; end
+                      if (cw[43]) begin m_start <= 0; m_sact <= 1; m_hc <= 0; mf_r <= 0; mf_w <= 0; mf_n <= 0; m_rp <= 0; m_held <= 0; end
                       else begin m_start <= 1; m_sact <= 0; end
                   end
             4'hE: begin m_on <= 0; m_start <= 0; m_sact <= 0; end
@@ -344,7 +347,7 @@ module doomsfx_core(
             mf_r <= mf_r + 1'd1; mf_n <= mf_n - 1'd1; m_hc <= m_hc + 1'd1;
             case (m_hc)
             3'd0: m_magic <= mf_q;
-            3'd1: m_st <= mf_q[0];
+            3'd1: begin m_st <= mf_q[0]; m_hi <= mf_q[1]; end
             3'd2: m_lenhi <= mf_q;
             default: begin
                 m_len <= {m_lenhi, mf_q};
@@ -356,7 +359,7 @@ module doomsfx_core(
         end
         S_SQ: begin                     // the next word of the stream
             m_cw <= mf_q; rq <= mf_q; mf_r <= mf_r + 1'd1; mf_n <= mf_n - 1'd1;
-            m_phase <= 1; st <= S_MD;
+            m_phase <= !m_hi; st <= S_MD;
         end
         S_MU:
             if (m_sact && !m_on) st <= S_SH;
@@ -364,15 +367,16 @@ module doomsfx_core(
             else if (!m_on) begin m_out <= 0; m_outr <= 0; st <= S_MV; end
             else if (m_phase) begin m_phase <= 0; m_out <= m_pred; m_outr <= m_st ? m_predr : m_pred; st <= S_MV; end
             else if (m_stream) begin
-                if (!m_needw) begin m_phase <= 1; rq <= m_cw; st <= S_MD; end
-                else if (mf_n == 0) begin m_out <= m_pred; m_outr <= m_st ? m_predr : m_pred; st <= S_MV; end   // held
+                if (!m_needw) begin m_phase <= !m_hi; rq <= m_cw; st <= S_MD; end
+                else if (mf_n == 0) begin m_out <= m_pred; m_outr <= m_st ? m_predr : m_pred; st <= S_MV;
+                                          if (m_held != 16'hFFFF) m_held <= m_held + 1'd1; end   // held
                 else st <= S_SQ;
             end
-            else begin m_phase <= 1; psram(m_base + 32'd4 + (m_st ? (m_pos >> 1) : (m_pos >> 2)), S_MD); end
+            else begin m_phase <= !m_hi; psram(m_base + 32'd4 + (m_st ? (m_pos >> 1) : (m_pos >> 2)), S_MD); end
         S_MH: begin                     // the header: magic, word 1 (bit 0: stereo), the count's high and low words
             case (lk)
             3'd0: begin magic <= rq; lk <= 1; psram(m_base + 32'd1, S_MH); end
-            3'd1: begin m_st <= rq[0]; lk <= 2; psram(m_base + 32'd2, S_MH); end
+            3'd1: begin m_st <= rq[0]; m_hi <= rq[1]; lk <= 2; psram(m_base + 32'd2, S_MH); end
             3'd2: begin tmp[31:16] <= rq; lk <= 3; psram(m_base + 32'd3, S_MH); end
             default: begin
                 m_start <= 0;
@@ -424,6 +428,7 @@ module doomsfx_core(
                     ol2 = (m_prev2 + m_pred) >>> 1; or2 = (m_prev2r + m_predr) >>> 1;
                 end
             end else begin ol2 = (m_prev2 + m_pred) >>> 1; or2 = (m_prev2r + m_predr) >>> 1; end
+            if (m_hi) begin ol2 = m_pred; or2 = m_predr; end     // 44,100 Hz: the sample itself
             m_out <= ol2;
             m_outr <= m_st ? or2 : ol2;
             st <= S_MV;

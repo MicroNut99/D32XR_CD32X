@@ -60,6 +60,19 @@ SFXBANK.BIN found in /DOOM32XSD/ and copied by the MCU into the second PSRAM, ev
 (120 / 1, 162 / 1) then right only (1 / 220), the rocket crossing from the left (152 / 37) to both, six at once the loudest
 (232 / 331). ("COPIED IN 16 MS" is not the copy's time: the SH2's vblank count stops while it waits with interrupts off.)
 
+## Kit 6 (24 Dec 2026): the music at the disc's own rate (the owner: "how close can we get without effecting fps?")
+
+- A music file's header word 1 **bit 1: 44,100 Hz**. The core decodes a frame every output sample and makes none in
+  between (a 22,050 Hz file, bit 1 clear, plays as before: a sample, then the one halfway). `tools/make_music.py` writes
+  44,100 Hz files now - every sample of the track, nothing filtered away (`--22k`: kit 5's files). 4-bit IMA ADPCM as
+  before: a stereo track is 44,100 bytes a second, a quarter of the disc's.
+- **Status word 9** (cart 0x3FFE12): the samples the stream held because its queue was empty, since the track began
+  (to 65535). 0 when the game feeds in time and the MCU's copies are shorter than the queue lasts (128 words: 5.8 ms
+  of a 44,100 Hz stereo track, 11.6 ms of a 22,050 Hz one).
+- In Verilator the core equals the model: 0 samples different for a 44,100 Hz stereo file streamed (with and without
+  the starved feeder), the same file beside the bank, and kit 5's 22,050 Hz file streamed; the status words equal.
+  **Not built with Quartus yet, not on the console.**
+
 ## Kit 4 and kit 5 (24 Dec 2026): stereo music, and a track of any length
 
 - **Kit 4**: a stereo music file (its header's word 1 bit 0: a byte a frame, the left sample's nibble high, the right

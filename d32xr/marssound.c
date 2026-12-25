@@ -139,13 +139,19 @@ static void fx_alloff(void) { fx_b(0xC0); }
 /* V16 (fpga/doomsfx kit 5): the music streamed - a track of any length, stereo.  The 68000 has the MCU copy the file 16 KB
    at a time into the cart's SRAM ring (512 KB; src-md/sd_fs.c sd_stream_piece), the core plays it from there and tells
    where it is (status word 8: the ring's word / 4).  fx_stream_feed, once a tic, asks for the next piece when the ring
-   has room: at once while less than 128 KB is ahead of the core, else every 8th tic. */
-#define fx_stream (fx_avail && fx_kit >= 5)
+   has room (one piece a call at most). */
+#define fx_stream (fx_avail && fx_kit >= 6)   /* (V18's files are 44,100 Hz: kit 6) */
+int fx_strm_msps = -1;                  /* V18: how long both SH2s stood still for the stream's pieces, in 1/16 ms a
+                                           second (-1: no stream) - the
+                                           Audio options show it (o_main.c) */
+int fx_strm_held = 0;                   /* V18: the core's status word 9 - the samples this track stood still because the
+                                           core's queue was empty (the MCU kept the chip too long, or the feed came late) */
+static int fx_strm_t0 = 0, fx_strm_wait = 0;
 static int fx_strm_on = 0, fx_strm_loop = 0;
 static void S_PlayCDTrack(int playtrack, int looping);
 static unsigned fx_strm_fed = 0, fx_strm_used = 0, fx_strm_tic = 0;
 static uint16_t fx_strm_rp = 0;
-static void fx_musoff(void) { fx_b(0xE0); fx_mus_track = 0; fx_strm_on = 0; }
+static void fx_musoff(void) { fx_b(0xE0); fx_mus_track = 0; fx_strm_on = 0; fx_strm_msps = -1; }
 void fx_stream_feed(void)
 {
 	uint16_t rp;
@@ -167,15 +173,30 @@ void fx_stream_feed(void)
 		S_PlayCDTrack(t, l);
 		return;
 	}
-	if (ahead > 0x80000 - 0xC000)              /* the ring is full (a piece is 16 KB; the core's queue is behind its place) */
+	{   /* V18: what the pieces cost - the time this CPU waits for them, a second: published every 2 s */
+		int now = Mars_GetTicCount(), el = now - fx_strm_t0;          /* (vertical blanks) */
+		if (el >= 120 || el < 0)
+		{
+			/* the wait is in the Genesis' lines (63.6 us: 65/64 of 1/16 ms); here in 1/16 ms a second */
+			if (el >= 120) fx_strm_msps = (int)((unsigned)fx_strm_wait * (unsigned)(65 * Mars_RefreshHZ()) / (unsigned)(64 * el));
+			fx_strm_wait = 0;
+			fx_strm_t0 = now;
+			fx_strm_held = FX_CART(0x3FFE12);
+		}
+	}
+	if (ahead > 0x80000 - 0x8000)              /* the ring is full (a piece is 8 KB; the core's queue is behind its place) */
 		return;
-	if (ahead > 0x20000 && (fx_strm_tic & 7))
-		return;
-	while (MARS_SYS_COMM0);
-	*(volatile unsigned *)&MARS_SYS_COMM8 = 0;
-	MARS_SYS_COMM0 = 0x2F00;                   /* src-md/crt0.s stream_piece */
-	while (MARS_SYS_COMM0);
-	n = *(volatile unsigned *)&MARS_SYS_COMM8;
+	{
+		/* (the 68000 times it, by the Genesis' lines: src-md/sd_fs.c sd_stream_piece_t.  The SH2's WDT, which
+		   I_GetFRTCounter reads, only runs in the debug display, and its FRT is the 32X's own) */
+		while (MARS_SYS_COMM0);
+		*(volatile unsigned *)&MARS_SYS_COMM8 = 0;
+		MARS_SYS_COMM0 = 0x2F00;               /* src-md/crt0.s stream_piece */
+		while (MARS_SYS_COMM0);
+		n = *(volatile unsigned *)&MARS_SYS_COMM8;
+		fx_strm_wait += n >> 16;
+		n &= 0xFFFF;
+	}
 	if (n) fx_strm_fed += n;
 }
 /* the room: a sky overhead - a long faint echo; indoors - the taller and the more walls, the bigger and the louder */

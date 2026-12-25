@@ -3,7 +3,8 @@
 MUSnn.BIN (nn: the track's number on the disc, as the game asks for it) for the SD card's DOOM32X_SDFX folder.
 
 Kit 5 (V16): STEREO, the whole track - the core plays the file as a stream, so there is no 4 MB limit any more.
-22,050 Hz (a 95-tap windowed-sinc low-pass at 10 kHz, then every other sample), IMA ADPCM (tools/ima_enc.c, compiled
+Kit 6 (V18): 44,100 Hz, the disc's own rate - every sample of the track, nothing filtered away (word 1 bit 1).
+--22k: 22,050 Hz as V17's files (a 95-tap windowed-sinc low-pass at 10 kHz, then every other sample).  IMA ADPCM (tools/ima_enc.c, compiled
 here with cc: the model's decoder inside the encoder), a decoder a side.  The header of model/doomsfx.h: 'MU', word 1
 = 1 (stereo), the count of frames; then a byte a frame - the left sample's nibble high, the right one's low.  Padded
 to 4 KB.  A track whose two sides are the same is written mono ('MU', 0: two samples a byte), as kit 3's files.
@@ -25,7 +26,9 @@ def tracks(cue):
 
 
 def main():
-    cue, out = sys.argv[1], sys.argv[2]
+    half = '--22k' in sys.argv
+    args = [a for a in sys.argv[1:] if a != '--22k']
+    cue, out = args[0], args[1]
     os.makedirs(out, exist_ok=True)
     enc = os.path.join(tempfile.gettempdir(), 'doomsfx_ima_enc')
     subprocess.check_call(['cc', '-O2', '-o', enc, os.path.join(HERE, 'ima_enc.c')])
@@ -65,7 +68,7 @@ def main():
                 sides = sides[:1]
             nibs = []
             for x in sides:
-                y = np.convolve(x, h, mode='same')[::2]
+                y = np.convolve(x, h, mode='same')[::2] if half else x
                 y = np.clip(np.round(y), -32768, 32767).astype('<i2')
                 b = np.frombuffer(subprocess.run([enc], input=y.tobytes(), stdout=subprocess.PIPE, check=True).stdout, np.uint8)
                 nibs.append(np.stack([b >> 4, b & 15], axis=1).reshape(-1)[:len(y)])
@@ -74,11 +77,11 @@ def main():
             else:
                 m = np.concatenate([nibs[0], np.zeros(len(nibs[0]) & 1, np.uint8)])
                 body = ((m[0::2] << 4) | m[1::2]).astype(np.uint8).tobytes()
-            data = struct.pack('>HHI', 0x4D55, 1 if len(sides) == 2 else 0, len(y)) + body
+            data = struct.pack('>HHI', 0x4D55, (1 if len(sides) == 2 else 0) | (0 if half else 2), len(y)) + body
             data += bytes(-len(data) % 4096)
             open(os.path.join(out, 'MUS%02d.BIN' % num), 'wb').write(data)
             made += 1
-            print('MUS%02d.BIN: %.1f s, %d bytes, %s' % (num, len(y) / 22050, len(data), 'stereo' if len(sides) == 2 else 'mono'))
+            print('MUS%02d.BIN: %.1f s, %d bytes, %s, %s Hz' % (num, len(y) / (22050 if half else 44100), len(data), 'stereo' if len(sides) == 2 else 'mono', '22,050' if half else '44,100'))
     print('make_music: %d tracks' % made)
 
 

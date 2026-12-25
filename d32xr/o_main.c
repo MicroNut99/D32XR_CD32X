@@ -975,8 +975,13 @@ void O_Drawer (void)
 		case mustype_cd:
 #ifdef CARTSD
 			{	/* the CD track the game asked for, or FM where the disc has none of this game's songs */
-				extern int cda_now;
-				char b[12];
+				extern int cda_now, fx_strm_msps, fx_strm_held;
+				char b[20];
+				/* V18: with the music streamed from the SD card, what its pieces cost: the game's wait in ms a second */
+				if (cda_now && fx_strm_msps >= 0)
+					/* and the samples of this track the core held (its queue empty): 0 when all is well */
+					D_snprintf(b, sizeof(b), "%d.%dms %d", fx_strm_msps >> 4, ((fx_strm_msps & 15) * 10) >> 4, fx_strm_held);
+				else
 				D_snprintf(b, sizeof(b), cda_now ? "cda %d" : "cda fm", cda_now);
 				print(menuitem[mi_music].x + 85, menuitem[mi_music].y, b);
 			}

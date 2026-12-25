@@ -1265,7 +1265,7 @@ sfx_pack:
 | CARTSD V16 (fpga/doomsfx kit 5): the next piece of the music's stream into the cart's SRAM ring (sd_fs.c
 | sd_stream_piece, the SH2s parked); its size in COMM8 (0: none)
 stream_piece:
-        jsr     sd_stream_piece
+        jsr     sd_stream_piece_t   /* (V18: the lines it took in the high word) */
         move.l  d0,0xA15128
         move.w  #0,0xA15120         /* done */
         bra     main_loop

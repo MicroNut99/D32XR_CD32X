@@ -59,7 +59,7 @@ static void run(sfx_t *s)
         break;
     case SFX_OP_MUSIC:
         s->m_vol = a[0]; s->m_loop = a[1] & 1; s->m_low = (a[1] >> 1) & 1; s->m_stream = (a[1] >> 2) & 1; s->m_on = 0;
-        if (s->m_stream) { s->m_start = 0; s->m_sact = 1; s->m_hc = 0; s->mf_r = s->mf_w = s->mf_n = 0; s->m_rp = 0; }
+        if (s->m_stream) { s->m_start = 0; s->m_sact = 1; s->m_hc = 0; s->mf_r = s->mf_w = s->mf_n = 0; s->m_rp = 0; s->m_held = 0; }
         else { s->m_start = 1; s->m_sact = 0; }
         break;
     case SFX_OP_MUSOFF:
@@ -96,6 +96,7 @@ uint16_t sfx_status(const sfx_t *s, int k)
     }
     if (k == SFXS_COUNT) return s->count;
     if (k == SFXS_RING) return (uint16_t)(s->m_rp >> 2);
+    if (k == SFXS_HELD) return s->m_held;
     return k < SFXS_N ? s->st[k] : 0xA55A;
 }
 
@@ -132,7 +133,7 @@ static void music(sfx_t *s, const uint16_t *bank, uint32_t nwords, int32_t *ml, 
         if (!s->mf_n) return;
         uint16_t w = s->mf[s->mf_r]; s->mf_r = (uint16_t)((s->mf_r + 1) % SFX_MFIFO); s->mf_n--;
         if (s->m_hc == 0) s->m_magic = w;
-        else if (s->m_hc == 1) s->m_st = w & SFX_MUSIC_STEREO;
+        else if (s->m_hc == 1) { s->m_st = w & SFX_MUSIC_STEREO; s->m_hi = (w & SFX_MUSIC_44K) != 0; }
         else if (s->m_hc == 2) s->m_lenhi = w;
         else {
             s->m_len = (uint32_t)s->m_lenhi << 16 | w;
@@ -146,6 +147,7 @@ static void music(sfx_t *s, const uint16_t *bank, uint32_t nwords, int32_t *ml, 
         s->m_start = 0;
         if (rd(bank, nwords, base) == SFX_MUSIC_MAGIC) {
             s->m_st = rd(bank, nwords, base + 1) & SFX_MUSIC_STEREO;
+            s->m_hi = (rd(bank, nwords, base + 1) & SFX_MUSIC_44K) != 0;
             s->m_len = (uint32_t)rd(bank, nwords, base + 2) << 16 | rd(bank, nwords, base + 3);
             s->m_on = s->m_len > 0;
         }
@@ -161,13 +163,14 @@ static void music(sfx_t *s, const uint16_t *bank, uint32_t nwords, int32_t *ml, 
     }
     if (s->m_stream && !(s->m_pos & (s->m_st ? 1 : 3))) {   /* a stream: the next word from the queue */
         if (!s->mf_n) {                                     /* none there: the last sample held */
+            if (s->m_held != 0xFFFF) s->m_held++;
             *ml = s->m_pred;
             *mr = s->m_st ? s->m_predr : s->m_pred;
             return;
         }
         s->m_cw = s->mf[s->mf_r]; s->mf_r = (uint16_t)((s->mf_r + 1) % SFX_MFIFO); s->mf_n--;
     }
-    s->m_phase = 1;
+    s->m_phase = !s->m_hi;
     int32_t prev = s->m_pred, prevr = s->m_predr;
     if (s->m_st) {
         uint16_t wd = s->m_stream ? s->m_cw : rd(bank, nwords, base + 4 + (s->m_pos >> 1));
@@ -178,11 +181,13 @@ static void music(sfx_t *s, const uint16_t *bank, uint32_t nwords, int32_t *ml, 
         uint16_t wd = s->m_stream ? s->m_cw : rd(bank, nwords, base + 4 + (s->m_pos >> 2));
         ima_dec((wd >> (12 - 4 * (s->m_pos & 3))) & 15, &s->m_pred, &s->m_idx);
     }
+    if (s->m_hi) { prev = s->m_pred; prevr = s->m_predr; }  /* 44,100 Hz: the sample itself */
     s->m_pos++;
     if (s->m_pos >= s->m_len) {
         if (s->m_loop) { s->m_pos = 0; s->m_pred = 0; s->m_idx = 0; s->m_predr = 0; s->m_idxr = 0; }
         else { s->m_on = 0; s->m_sact = 0; }
     }
+    if (s->m_hi) { *ml = prev; *mr = s->m_st ? prevr : prev; return; }
     *ml = (prev + s->m_pred) >> 1;                          /* the even one: halfway from the last sample */
     *mr = s->m_st ? (prevr + s->m_predr) >> 1 : *ml;
 }

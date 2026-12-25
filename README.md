@@ -151,7 +151,7 @@ into the cart again.
 | 5. DOOM 32X+CD (cartridge + disc) | a flash cart with the 32X game + the disc in the Sega CD | `CARTCD=1 DISC_NAME=DOOM32XCD_V5 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32XCD_V5/`: `DOOM32XCD_V5.32x` (the cartridge ROM, for the SD card) + `DOOM32XCD_V5.cue` / `.bin` |
 | 5x. DOOM 32X+CD for the X series | Mega EverDrive X3 / X5 / X7 + the disc in the Sega CD | `CARTCD=1 EDX=1 BRAMSAVE=1 DISC_NAME=DOOM32XCD_X_V9 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32XCD_X_V9/` (the save in the Sega CD's backup RAM) |
 | 5m. DOOM 32X+CD, MiSTer test | retrorepair's Mega Drive + Mega CD + 32X core for the MiSTer (not run on one yet) | `CARTCD=1 MISTER=1 DISC_NAME=DOOM32XCD_MISTER_TEST1 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32XCD_MISTER_TEST1/`: version 5 with diagnostics (`d32xr/mister_diag.h`): the cartridge summed at the start and before the texture list is read, the save RAM switched off when it is wrong, and a screen to photograph for that, a crash, an error or 45 s of nothing. For the MiSTer the `.32x` goes beside the `.cue` as `cart.rom`, with a US BIOS as `cd_bios.rom` |
-| 6. DOOM from the SD card | Mega EverDrive PRO + 32X (+ a Sega CD for the CD audio and effects) | `CARTSD=1 DISC_NAME=DOOM32X_SDFX_V17 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32X_SDFX_V17/`: `DOOM32X_SDFX_V17.32x` + `DOOM32X_SDFX/` (the WADs, SOUNDS.WAD) - section "CARTSD" |
+| 6. DOOM from the SD card | Mega EverDrive PRO + 32X (+ a Sega CD for the CD audio and effects) | `CARTSD=1 DISC_NAME=DOOM32X_SDFX_V18 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32X_SDFX_V18/`: `DOOM32X_SDFX_V18.32x` + `DOOM32X_SDFX/` (the WADs, SOUNDS.WAD) - section "CARTSD" |
 | **7. DOOM from the SD card, Mega EverDrive X7** | Mega EverDrive X7 (X5: not tried) + 32X + a Sega CD (no disc needed) | `CARTX=1 DISC_NAME=DOOM32X_SDFX_X7_V7 ./build.sh 2>&1 \| tee build_log.txt` | `discs/DOOM32X_SDFX_X7_V7/`: `DOOM32X_SDFX_X7_V7.32x` + `DOOM32X_SDFX/` (the PRO's folder and `DOOM32X.SAV`) - section "CARTX" |
 
 **Not releases - Plutonia, with `ADDED_WADS=1` added to each command.** With its own walls, floors and skies (`PLUTEX=1`, section "Plutonia's own walls, floors and
@@ -696,6 +696,18 @@ to. V11 with a Sega CD and an empty tray asked its Sub-CPU for the effects from 
 
 - **V14: the card's folder is `DOOM32X_SDFX`** (the project's name; `DOOM32XSD` up to V13), so an older version's folder on the
   card is not read. V14 is V13 but for that.
+- **V18: the music at 44,100 Hz, and what it costs shown** (24 Dec 2026, the owner: "how close can we get without
+  effecting fps?"). V17's music was the disc's at half its sample rate (22,050 Hz: nothing above 10 kHz). Kit 6 of the
+  sound core plays 44,100 Hz files (`MUSnn.BIN` from `make_music.py`: every sample of the track; still 4-bit IMA
+  ADPCM, 44,100 bytes a second in stereo - a quarter of the disc's data). The 68000 keeps the track's file open from
+  piece to piece (V17: closed, opened and placed for every piece), a piece is 8 KB (the core's queue lasts 5.8 ms at
+  this rate), 384 KB are in the ring before a track plays. **The Audio options' Music row shows the cost while a
+  stream plays: `18.0ms 0`** - the first number is how long both SH2s stood still for the music's pieces in the last
+  second (the 68000 times each piece from before it parks them to after it lets them go, by the Genesis' lines: 63.6 us
+  each; on a PAL console the number is rougher: the V counter's values that come twice), the second the samples this
+  track held because the core's queue was empty (the core's status word 9: 0 when all is well). In ares (its MCU model:
+  5 MB/s + 1 ms a copy): 18 ms a second (1.8 %), 0 held, a 12 s test track looping for a minute and a half with its
+  15 kHz tone whole. **Not on the console yet: the number there is the measurement this version is for.**
 - **V17 (V16 with a core that fits): the music in stereo, streamed** (24 Dec 2026, the owner: stereo, nothing cut - "3"). The sound core is kit 5
   (`fpga/doomsfx`): its music voice plays stereo files, and a track of any length - the game feeds the file 16 KB at a
   time into the cart's 512 KB SRAM chip (a ring; krikzz's SSF mapper does not use that chip), the core plays it from

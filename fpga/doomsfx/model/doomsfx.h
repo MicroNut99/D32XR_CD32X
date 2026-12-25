@@ -14,10 +14,12 @@ extern "C" {
    SFX_CMD (build.sh checks). */
 #define SFX_CMD      0x3FFC00
 #define SFX_STATUS   0x3FFE00
-#define SFX_KIT      0x0005      /* kit 3: the music voice; kit 4: stereo files, and from the bank's place; kit 5: a
-                                    track of any length, streamed through the cart's 512 KB SRAM chip */
+#define SFX_KIT      0x0006      /* kit 3: the music voice; kit 4: stereo files, and from the bank's place; kit 5: a
+                                    track of any length, streamed through the cart's 512 KB SRAM chip; kit 6: a file
+                                    at 44,100 Hz (the header's word 1 bit 1), status word 9 */
 /* status words */
-enum { SFXS_MAGIC = 0, SFXS_KIT, SFXS_ACTIVE, SFXS_CMDS, SFXS_BAD, SFXS_TICKS, SFXS_LASTOP, SFXS_COUNT, SFXS_RING, SFXS_N };
+enum { SFXS_MAGIC = 0, SFXS_KIT, SFXS_ACTIVE, SFXS_CMDS, SFXS_BAD, SFXS_TICKS, SFXS_LASTOP, SFXS_COUNT, SFXS_RING, SFXS_HELD, SFXS_N };
+/* SFXS_HELD (word 9, kit 6): the samples the stream held because its queue was empty, since the track began (to 65535) */
 /* SFXS_RING (word 8, kit 5): the stream's place - the ring's word the core fetches next, / 4 (0-65535) */
 #define SFX_MAGIC    0x5346      /* 'SF' */
 
@@ -58,6 +60,7 @@ enum { SFXS_MAGIC = 0, SFXS_KIT, SFXS_ACTIVE, SFXS_CMDS, SFXS_BAD, SFXS_TICKS, S
 #define SFX_MUSIC_WORD 0x100000
 #define SFX_MUSIC_MAGIC 0x4D55
 #define SFX_MUSIC_STEREO 0x0001   /* word 1 */
+#define SFX_MUSIC_44K    0x0002   /* word 1 (kit 6): 44,100 Hz - a sample (frame) every output sample, none made between */
 #define SFX_MUSF_LOOP   0x01     /* MUSIC's flags */
 #define SFX_MUSF_LOW    0x02
 #define SFX_MUSF_STREAM 0x04
@@ -93,6 +96,8 @@ typedef struct {
     int16_t  m_idx;
     int32_t  m_pred, m_prev;
     uint8_t  m_st, m_low;        /* kit 4: a stereo file; at the chip's start */
+    uint8_t  m_hi;               /* kit 6: the file is 44,100 Hz */
+    uint16_t m_held;             /* kit 6: SFXS_HELD */
     uint8_t  m_stream, m_sact, m_hc;     /* kit 5: a stream; it runs (header or samples); header words taken */
     uint16_t m_magic, m_lenhi, m_cw;
     uint16_t mf[SFX_MFIFO], mf_r, mf_w, mf_n;
